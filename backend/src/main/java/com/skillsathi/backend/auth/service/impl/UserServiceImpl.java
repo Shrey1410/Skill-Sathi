@@ -1,0 +1,359 @@
+package com.skillsathi.backend.auth.service.impl;
+
+import com.skillsathi.backend.utility.service.EmailService;
+import com.skillsathi.backend.utility.service.JWTService;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.awt.image.BufferedImage;
+
+import javax.imageio.ImageIO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import org.modelmapper.ModelMapper;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import com.cloudinary.Cloudinary;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.JWTTokenDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.RegisterRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.RegisterResponseDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.UserDTO;
+import com.skillsathi.backend.auth.entity.EmailVerificationCode;
+import com.skillsathi.backend.auth.entity.User;
+import com.skillsathi.backend.auth.exception.AuthException;
+import com.skillsathi.backend.auth.exception.InvalidFileException;
+import com.skillsathi.backend.auth.repository.EmailVerificationCodeRepository;
+import com.skillsathi.backend.auth.repository.UserRepository;
+import com.skillsathi.backend.auth.service.ImageFileService;
+import com.skillsathi.backend.auth.service.UserService;
+import com.skillsathi.backend.utility.service.OTPService;
+
+@Service
+@Transactional
+public class UserServiceImpl implements UserService {
+
+    private static final Logger logger = LoggerFactory.getLogger(UserServiceImpl.class);
+
+    private final ModelMapper modelMapper = new ModelMapper();
+
+    private final EmailService emailService;
+
+    private final UserRepository userRepository;
+
+    private final PasswordEncoder passwordEncoder;
+
+    private final OTPService otpService;
+
+    private final EmailVerificationCodeRepository emailVerificationCodeRepository;
+
+    private final JWTService jwtService;
+
+    private final ImageFileService imageFileService;
+
+    private static final List<String> ALLOWED_EXTENSION = List.of("jpg", "jpeg", "png");
+
+    private static final Integer MAX_FILE_SIZE = 1024 * 1024;
+
+    UserServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder, OTPService otpService,
+            EmailVerificationCodeRepository emailVerificationCodeRepository, EmailService emailService,
+            JWTService jwtService, Cloudinary cloudinary, ImageFileService imageFileService) {
+        this.userRepository = userRepository;
+        this.emailVerificationCodeRepository = emailVerificationCodeRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.otpService = otpService;
+        this.emailService = emailService;
+        this.jwtService = jwtService;
+        this.imageFileService = imageFileService;
+    }
+
+    /** Registers a user, stores a password hash, and starts email verification. */
+    public RegisterResponseDTO registerUser(RegisterRequestDTO registerRequestDTO) throws AuthException {
+        String userName = registerRequestDTO.getUserName();
+        String emailId = registerRequestDTO.getEmailId();
+
+        if (userName == null || userName.isBlank()) {
+            throw new AuthException("Username is required.");
+        }
+
+        if (emailId == null || emailId.isBlank()) {
+            throw new AuthException("Email address is required.");
+        }
+
+        Optional<User> userOptional = userRepository.findByUserName(userName);
+        if (userOptional.isPresent()) {
+            throw new AuthException("Username already exists.");
+        }
+        userOptional = userRepository.findByEmailId(emailId);
+        if (!userOptional.isEmpty()) {
+            throw new AuthException("EmailId already exists.");
+        }
+
+        User user = modelMapper.map(registerRequestDTO, User.class);
+        user.setPasswordHash(passwordEncoder.encode(registerRequestDTO.getPassword()));
+        user.setIsEmailVerified(false);
+        user = userRepository.save(user);
+        String message = generateOTPAndSend(user.getEmailId());
+        UserDTO userDTO = modelMapper.map(user, UserDTO.class);
+        RegisterResponseDTO response = new RegisterResponseDTO();
+        response.setMessage(message);
+        response.setUserDTO(userDTO);
+        return response;
+    }
+
+    /** Generates, stores, and emails a five-minute OTP for an existing account. */
+    public String generateOTPAndSend(String email) throws AuthException {
+        User user = userRepository.findByEmailId(email).orElseThrow(() -> new AuthException("Invalid User."));
+        String otp = otpService.generateOTP();
+        EmailVerificationCode emailVerificationCode = new EmailVerificationCode();
+        emailVerificationCode.setEmailId(user.getEmailId());
+        emailVerificationCode.setOtpHash(passwordEncoder.encode(otp));
+        emailVerificationCode.setExpiresAt(LocalDateTime.now().plusMinutes(5));
+        emailVerificationCode.setNoOfAttempts(0);
+        emailVerificationCodeRepository.save(emailVerificationCode);
+        emailService.sendEmail(user.getEmailId(), "OTP for Email Verification", otp);
+
+        return "OTP Generated and Sent on Email ID.";
+    }
+
+    /** Validates an email OTP and enforces its expiry and three-attempt limit. */
+    public Boolean validateOTP(OTPRequestDTO otpRequestDTO) throws AuthException {
+        String emailId = otpRequestDTO.getEmail();
+        String otp = otpRequestDTO.getOtp();
+
+        if (emailId == null || emailId.isEmpty()) {
+            throw new AuthException("Invalid or Empty EmailId.");
+        }
+
+        if (otp == null || otp.isEmpty()) {
+            throw new AuthException("Invalid or Empty OTP.");
+        }
+
+        EmailVerificationCode emailVerificationCode = emailVerificationCodeRepository.findByEmailId(emailId)
+                .orElseThrow(() -> new AuthException("Invalid EmailId."));
+
+        if (emailVerificationCode.getNoOfAttempts() >= 3) {
+            throw new AuthException("Maximum OTP verification attempts exceeded.");
+        }
+
+        if (emailVerificationCode.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new AuthException("OTP has expired.");
+        }
+
+        emailVerificationCode.setNoOfAttempts(emailVerificationCode.getNoOfAttempts() + 1);
+        emailVerificationCodeRepository.save(emailVerificationCode);
+
+        Boolean result = passwordEncoder.matches(otp, emailVerificationCode.getOtpHash());
+
+        if (!result) {
+            throw new AuthException("Incorrect OTP.");
+        }
+
+        return true;
+    }
+
+    /**
+     * (non-Javadoc)
+     * 
+     * @see com.skillsathi.backend.auth.service.UserService#loginUser(com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO)
+     */
+    public JWTTokenDTO loginUser(LoginRequestDTO requestDTO) throws AuthException {
+        String userNameOrEmail = requestDTO.getUserNameOrEmailId();
+        User user = null;
+        if (isEmail(userNameOrEmail)) {
+            user = userRepository.findByEmailId(userNameOrEmail)
+                    .orElseThrow(() -> new AuthException("EmailId does not exists."));
+        } else {
+            user = userRepository.findByUserName(userNameOrEmail)
+                    .orElseThrow(() -> new AuthException("Username does not exists."));
+        }
+
+        Boolean result = passwordEncoder.matches(requestDTO.getPassword(), user.getPasswordHash());
+
+        if (!result) {
+            throw new AuthException("Incorrect user Password!");
+        }
+
+        UserDTO userDTO = modelMapper.map(user, UserDTO.class);
+        JWTTokenDTO jwtTokenDTO = new JWTTokenDTO();
+        jwtTokenDTO.setUserDTO(userDTO);
+
+        if (!user.getIsEmailVerified()) {
+            generateOTPAndSend(user.getEmailId());
+            return jwtTokenDTO;
+        }
+
+        String accessToken = jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), "USER",
+                JWTService.TokenType.ACCESS_TOKEN);
+        String refreshToken = jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), "USER",
+                JWTService.TokenType.REFRESH_TOKEN);
+        jwtTokenDTO.setAccessToken(accessToken);
+        jwtTokenDTO.setRefreshToken(refreshToken);
+        return jwtTokenDTO;
+
+    }
+
+    /** Finds a user by ID and maps the entity to the public profile DTO. */
+    public UserDTO getUserProfile(Integer userId) throws AuthException {
+        User user = userRepository.findById(userId).orElseThrow(() -> new AuthException("Invalid UserId"));
+
+        UserDTO userDTO = modelMapper.map(user, UserDTO.class);
+
+        return userDTO;
+    }
+
+    @Override
+    public JWTTokenDTO refreshTokens(String refreshToken) throws AuthException {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new AuthException("Refresh token is required.");
+        }
+        try {
+            Map<String, Object> claims = jwtService.decodeRefreshToken(refreshToken);
+            Integer userId = ((Number) claims.get("userId")).intValue();
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new AuthException("Invalid user."));
+            if (!Boolean.TRUE.equals(user.getIsEmailVerified())) {
+                throw new AuthException("Email must be verified before login.");
+            }
+            JWTTokenDTO tokens = new JWTTokenDTO();
+            tokens.setUserDTO(modelMapper.map(user, UserDTO.class));
+            tokens.setAccessToken(jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), "USER",
+                    JWTService.TokenType.ACCESS_TOKEN));
+            tokens.setRefreshToken(jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), "USER",
+                    JWTService.TokenType.REFRESH_TOKEN));
+            return tokens;
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw new AuthException("Invalid or expired refresh token.");
+        }
+    }
+
+    /** Replaces a user's password after verifying their email OTP. */
+    public void updateUserPassword(String otp, String userNameOrEmail, String newPassword) throws AuthException {
+        User user = null;
+        if (isEmail(userNameOrEmail)) {
+            user = userRepository.findByEmailId(userNameOrEmail)
+                    .orElseThrow(() -> new AuthException("EmailId does not exists."));
+        } else {
+            user = userRepository.findByUserName(userNameOrEmail)
+                    .orElseThrow(() -> new AuthException("Username does not exists."));
+        }
+        EmailVerificationCode emailVerificationCode = emailVerificationCodeRepository.findByEmailId(user.getEmailId())
+                .orElseThrow(() -> new AuthException("OTP not found!"));
+
+        if (emailVerificationCode.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new AuthException("OTP Expired.");
+        }
+
+        if (!passwordEncoder.matches(otp, emailVerificationCode.getOtpHash())) {
+            throw new AuthException("Incorrect OTP Found!");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+
+        userRepository.save(user);
+        emailVerificationCodeRepository.delete(emailVerificationCode);
+    }
+
+    /** Updates supplied profile fields and replaces an optional profile image. */
+    public UserDTO updateUserProfile(UserDTO profileUpdateDTO, MultipartFile file, Integer userId)
+            throws AuthException, InvalidFileException {
+        User user = userRepository.findById(userId).orElseThrow(() -> new AuthException("Invalid user Id"));
+        if (profileUpdateDTO.getFirstName() != null)
+            user.setFirstName(profileUpdateDTO.getFirstName());
+        if (profileUpdateDTO.getLastName() != null)
+            user.setLastName(profileUpdateDTO.getLastName());
+        if (profileUpdateDTO.getDescription() != null)
+            user.setDescription(profileUpdateDTO.getDescription());
+
+        if (file != null && !file.isEmpty()) {
+            byte[] bytes = profileImageValidation(file);
+            Map<?, ?> fileData;
+            try {
+                fileData = imageFileService.uploadImage(bytes);
+            } catch (IOException exception) {
+                throw new AuthException("Unable to store the profile image.");
+            }
+            String imageUrl = (String) fileData.get("secure_url");
+            String publicId = (String) fileData.get("public_id");
+
+            if (imageUrl == null || publicId == null) {
+                throw new AuthException("Image storage returned incomplete metadata.");
+            }
+
+            if (user.getAvatarPublicId() != null) {
+                try {
+                    imageFileService.deleteImage(user.getAvatarPublicId());
+                } catch (IOException exception) {
+                    logger.warn("Unable to remove previous profile image {}", user.getAvatarPublicId(), exception);
+                }
+            }
+            user.setProfileAvatar(imageUrl);
+            user.setAvatarPublicId(publicId);
+        }
+
+        User savedUser = userRepository.save(user);
+        return modelMapper.map(savedUser, UserDTO.class);
+    }
+
+    /** Returns whether the identifier matches the login email format. */
+    private boolean isEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return false;
+        }
+        String emailRegexp = "^([A-Za-z0-9]+@[A-Za-z0-9]+\\.[A-Za-z]{2,})$";
+        return email.matches(emailRegexp);
+    }
+
+    /** Validates the filename, extension, size, and decodable image content. */
+    private byte[] profileImageValidation(MultipartFile file) throws InvalidFileException {
+        String fileName = file.getOriginalFilename();
+
+        if (fileName == null || fileName.isEmpty() || !fileName.contains(".")) {
+            throw new InvalidFileException("Invalid File Name");
+        }
+
+        String extension = fileName.substring(fileName.lastIndexOf(".") + 1).toLowerCase();
+
+        if (extension.isEmpty()) {
+            throw new InvalidFileException("Invalid file extension");
+        }
+
+        if (!ALLOWED_EXTENSION.contains(extension)) {
+            throw new InvalidFileException("Unsupported File Extension");
+        }
+
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new InvalidFileException("File size must not exceed 1 MB.");
+        }
+
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException exception) {
+            throw new InvalidFileException("Unable to read the uploaded image.");
+        }
+
+        try (ByteArrayInputStream input = new ByteArrayInputStream(bytes)) {
+            BufferedImage image = ImageIO.read(input);
+            if (image == null) {
+                throw new InvalidFileException("Invalid or corrupted image");
+            }
+        } catch (IOException exception) {
+            throw new InvalidFileException("Unable to read the uploaded image.");
+        }
+
+        return bytes;
+
+    }
+
+}

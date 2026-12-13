@@ -1,49 +1,54 @@
 <h1 style="text-align: center">Functional Requirements</h1>
 
-***This document describes all possible user flows in our project.***
+***This document describes all possible user flows for our application.***
 
 ## ***Section1 : Authentication Flow of User:-***
 
-*Either the use registring themselves through the Normal Flow or Social Login Flow they must be associated with the same Account.*
+*User can either register themselves using the Normal Registration Flow or Social Login Flow.*
 
 ### Normal Flow of Registration:-
-- User will be providing all necessary details on the Registration Page and Click on Registration button.
-- User will be recieving the OTP in its provided email.
-- OTP verification will happen.
-- Registration will be completed.
-- User will automatically gets Logged In.
-
-### Social-Login Flow of Registration:-
-- User will be choosing the Social Login Account currently we will supporting only the Google as Social Login Provider through Firebase.
-- Redirected to the Social Login Page enters Detail there.
-- If the user is Logging in for First Time then:-
-  - Redirect that user to the registration Page Where email will be automatically filled and remaining details user will fill.
-  - User will be automatically get Logged In.
-- Else
-  - User will be automatically Logged In.
+1. User will register using all required Details.
+2. Next step will be Email Verification Using OTP.
+3. User will Enter OTP.
+4. Registration will be completed.
+5. User will automatically get logged In to Application.
 
 ### Login Flow:-
 - User will be entering Email/UserName and Password.
-- User will be automatically Logged In.
+- If the user has earlier used the Social-Login Flow then password in DB must be null In this case user can set password Using Forgot Password Option(only).
+- User will choose Forgot Password option will recieve OTP on email Id.
+- Then this OTP is verified and User can set New Password.(This will save Password In Database).
+- Then User will be Logged In.
+
+### Social-Login Flow of Registration/Login:-
+- For Social-Login we currently supports only Google as Social Login Provider.
+- User will click on Sign-with-Google.
+- Once this Third Party Authentication Step is verified.
+- Then It will be directed on a Page where user can enter necessary details username.(Only For First Time).
+- Then User will be Logged In.
 
 ---
 
 ## ***Section2 : Skill Management:-***
 
-- Once the user Registered properly with the Platform either using the Social Login or Normal Flow the next step is the Skill Management.
-- The user will be adding Skills to its Skill Card. 
-- The user will be adding Skills to its Skills WishList.
-- Also If User Want to suggest some New Skill which is not available then that user can do this using suggest feature in Platform and This thing will be approved by ADMIN only.
+- Once the User Successfully Logged In to the Platform either using Social Login or Normal Login Flow next step will be skill management.
+- The users can add Skills to their Skill Card(This tells what skills user have). 
+- The users can add Skills to their Skill WishList(This tell what skills user want to Learn).
+- User can only choose thoes skills which are already their In Platform or saved In skill_set DB.
+- Also If User can suggest some New Skill which is not available their that user can do this using skill suggest feature in Platform and this thing will be approved by ADMIN only.
+- Admin Can add skills to the Platform Skill Set.
+
+---
 
 ## ***Section3 : Educator Discovery:-***
 
-- Once the user has created its Skill Card and WishList the Next step User will be doing Is the Educator Discovery for the skills in wish List.
-- User will open an item from wish list and then system starts suggesting the top rated and experencied Educators of Platform.
-- User can Filter the Educators on the Basis of Ratings, Reviews/FeedBacks and Experience and Proficiency Level.
+- User can only Learn those things which are their in its wish List.
+- User will open an item from wish list and then system starts suggesting the top Educators based on proficiency_level, experience_year and rating other factor can also be considered.
+- User can filter out the Educators based on Ratings, Experience and Proficiency Level.
+- User can also see their reviews and can get the AI generated summary of thoes reviews.
 
-## ***Section4 : Learning Request Management:-***
+---
 
-- Once the user has decided the Educator then that user can send Request for Learning but Suppose If there are n no of Educators showing then it can send only 3 requests at a time For a particular skill in his wishlist.
-- Educator can accepts or rejects the Request from the Learner.
-- Learner can choose one Educator and confirm that Educator and then Remaining Request will automatically gets closed.
-- Scheduling the sessions.
+## ***Section4 : Credit Management:-***
+
+-

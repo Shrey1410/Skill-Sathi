@@ -1,6 +1,6 @@
 <h1 style="text-align: center">Database Design</h1>
 
-***This document describes the Database Desgin of the application tells what all Tables(Entities) we have in our Database also describes the relationship between different entities in Database.***
+***This Document Explains the overall Design of Database specifies all tables(entities) in our Database system***
 
 ---
 
@@ -25,6 +25,7 @@
 ### - ```email_verification_code``` Table (This stores the verification code associated to an email account.)
 
 ### Schema of Table:-
+Here we have not associated email_verification_code table with user_info because this OTP can be generated before account created in Database.
 
 ```
 1. id - PRIMARY KEY
@@ -34,7 +35,7 @@
 5. otp_hash - Hashed value OTP
 ```
 
-### - ```user_auth_provider``` Table (This tables tells that what Login Flow does user has used.)
+### - ```user_auth_provider``` Table (What Authentication mechanism does user used to Login with Application.)
 
 ### Schema of Table:-
 
@@ -71,7 +72,7 @@ Here in this Database Table we will introduce some more columns to handle the FR
 2. user_id - FOREIGN_KEY (Refrence to primary Key in user_info table.)
 2. skill_id - FOREIGN_KEY (Refrence to the primary Key in the skill_set table.)
 3. proficiency_level  - NOT_NULL (This we will be defining as the Enum Types.)
-4. exprerience_year - NOT_NULL
+4. experience_year - NOT_NULL
 5. rating - By Default 0
 6. no_of_users_rated - By Default 0
 7. completed_teaching_sessions - By Default 0

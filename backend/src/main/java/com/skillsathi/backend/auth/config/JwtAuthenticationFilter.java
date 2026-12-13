@@ -1,0 +1,67 @@
+package com.skillsathi.backend.auth.config;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Map;
+
+import com.skillsathi.backend.utility.service.JWTService;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.util.StringUtils;
+
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * Authenticates requests using a valid access-token cookie.
+ */
+@Component
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private final JWTService jwtService;
+    private final JwtDecoder jwtDecoder;
+
+    public JwtAuthenticationFilter(JWTService jwtService, JwtDecoder jwtDecoder) {
+        this.jwtService = jwtService;
+        this.jwtDecoder = jwtDecoder;
+    }
+
+    /** Extracts and validates the access cookie before continuing the filter chain. */
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+            throws ServletException, IOException {
+
+        Cookie[] cookies = request.getCookies();
+        String token = null;
+
+        if (cookies != null) {
+            token = Arrays.stream(request.getCookies())
+                    .filter(cookie -> "accessToken".equals(cookie.getName()))
+                    .map((cookie) -> cookie.getValue())
+                    .findFirst().orElse(null);
+        }
+
+        if (StringUtils.hasText(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
+            try {
+                Jwt jwt = jwtDecoder.decode(token);
+                Map<String, Object> claims = jwtService.decodeToken(token);
+                if (JWTService.TokenType.ACCESS_TOKEN.name().equals(claims.get("tokenType"))) {
+                    JwtAuthenticationToken jwtAuthenticationToken = new JwtAuthenticationToken(jwt);
+                    SecurityContextHolder.getContext().setAuthentication(jwtAuthenticationToken);
+                }
+            } catch (JwtException | IllegalArgumentException exception) {
+                SecurityContextHolder.clearContext();
+            }
+        }
+        filterChain.doFilter(request, response);
+    }
+}

@@ -1,0 +1,66 @@
+{
+  "groups": [
+    {
+      "name": "springdotenv",
+      "type": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties",
+      "sourceType": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties"
+    }
+  ],
+  "properties": [
+    {
+      "name": "springdotenv.directory",
+      "type": "java.lang.String",
+      "description": "Directory to search for the .env file (default: the classpath).",
+      "sourceType": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties"
+    },
+    {
+      "name": "springdotenv.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Enable or disable loading of the .env file.",
+      "sourceType": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties",
+      "defaultValue": true
+    },
+    {
+      "name": "springdotenv.export-to-system-properties",
+      "type": "java.lang.Boolean",
+      "description": "If true, export loaded .env entries into JVM system properties.",
+      "sourceType": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties",
+      "defaultValue": false
+    },
+    {
+      "name": "springdotenv.filename",
+      "type": "java.lang.String",
+      "description": "Name of the dotenv file to load (default: \".env\").",
+      "sourceType": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties",
+      "defaultValue": ".env"
+    },
+    {
+      "name": "springdotenv.ignore-if-malformed",
+      "type": "java.lang.Boolean",
+      "description": "If true, malformed lines in the .env file are ignored instead of failing fast.",
+      "sourceType": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties",
+      "defaultValue": false
+    },
+    {
+      "name": "springdotenv.ignore-if-missing",
+      "type": "java.lang.Boolean",
+      "description": "If true, a missing .env file is ignored instead of failing startup.",
+      "sourceType": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties",
+      "defaultValue": true
+    },
+    {
+      "name": "springdotenv.system-properties",
+      "type": "java.lang.Boolean",
+      "sourceType": "me.paulschwarz.springdotenv.springboot.Boot4DotenvProperties",
+      "deprecated": true,
+      "deprecation": {
+        "reason": "Renamed for clarity.",
+        "replacement": "springdotenv.export-to-system-properties"
+      }
+    }
+  ],
+  "hints": [],
+  "ignored": {
+    "properties": []
+  }
+}

@@ -1,6 +1,6 @@
 <h1 style="text-align: center">Functional Requirements</h1>
 
-***This document describes all functional requirements that are needed for implementing this Project(Skill-Sathi). Document is divided into multiple sections each section covering one complete requirement with all its description.***
+***This document describes all functional requirements for implementing Skill-Sathi application.***
 
 ---
 
@@ -8,55 +8,53 @@
 
 *This Sections describes the User Authentication related functionalities Like Registration, Login/Logout etc.*
 
-1. User can register them on the Platform by giving necessary details(Username, Email, and Password etc). In this registration flow this Email Id needs to be verified using OTP based verification mechanism. Also this email and username would be unique to that Particular user only.
+1. User can register them on the Platform by giving necessary details(Username, Email, and Password etc). In this registration flow this Email Id needs to be verified using OTP based verification mechanism. Also this email and username would be unique to that Particular user.
 
 2. User should be able to Login using email/username or password.
 
-3. User should be able to Login/Register through Social Login Flow This Social Login Flow we will be implementing through the Firebase.
+3. User should be able to Login/Register through Social Login Flow. This Flow we will be implementing through the Firebase.
 
 4. All user can act as a Educator or Learner in the Platform as we are exchanging skills between them.
 
 5. User should be able to Update his/her Profile details except Email and username these details should be Fixed and cannot be changed.
 
-6. We should integrate the Password Updation flow this Again we will be implementing through the OPT based verification.
+6. We should integrate the Password Updation flow this again we will be implementing through the OPT based verification.
 
-7. User would be able to see his/her Profile details completely.
+7. User should able to see his/her Profile details completely.
 
 ---
 
 ## ***Section2 : Skill Management:-***
 
-*This section describes how the system allows user to manage their skills existing skills and the skills user wants to learn.*
+*This section describes skill Management related Functionalities.*
 
-1. We need a centralized place to manage the skills. Skills can be added to this centralized place and can be removed from this centralized place. And Only Adminstrator is allowed to add the skills in this centralized place. User can suggest skills if they want to add some new one.
+1. We should have a central store for storing all skills which currently our Platform offers these skills will be stored in skill_set table in Database.
 
-2. We will be having Skill Card. This card will represent all skills user is having. User can add Skills to its card. For Now we will be allowing on adding skills and not removing them.
+2. We should have Skill Card. This card will represent all skills user is having. User can add Skills to this card. For Now only addition of skills is allowed in this card and does not support any kind of removal from this.
 
-3. We will be having Skill WishList. This List will be representing what all skills user want to Learn. User can add Skills to its wish List.
+3. We should have Skill WishList. This List will represent what all skills user want to Learn. User can add Skills to their wish List. Removal is also not supported from wish List.
 
 ---
 
 ## ***Section3 : Educator Discovery:-***
 
-*This section describes how the system allows user to find the educator based .*
+*This section describes how the system allows user to find the educators for skill in wishlist.*
 
-1. Based on the Skills In the WishList of the user should be able to discover the Educator who are having thoes skills in their skill card. So The Functionality will be Like once user open a Particular skill in Wish List it starts showing up the multiple users who could be the potential Educators based on ratings, proficiency Level etc.
+1. Based on the Skills In the WishList of the user should be able to discover the Educator who are having thoes skills in their skill card. So The Functionality will be Like once user open a Particular skill in Wish List it starts showing up the multiple users who could be the potential Educators based on ratings, proficiency Level and experience.
 
-2. User should be able to filter eductors based on proficiency, ratings, availablity and other relevant criteria.
+2. User should able to filter eductors based on proficiency, ratings and experience.
 
-3. For Each particular educators profiles user must be able to see these details there Like experiences, ratings, reviews and completed teaching sessions.
+3. For Each particular educators profile user must be able to see these details there Like experience, ratings, reviews and AI generated summary of reviews and completed teaching sessions and other necessary informations.
 
-## ***Section3 : Credits Management:-***
+## ***Section4 : Credits Management:-***
 
-*This section describes credit management in the Platform When a user joins the Platform for First time it's will be created and initial credit Points will be added in that wallet then a user can spend these credits on Learning. Also can increase these credits by Educating.*
+*This section describes the Credit Management Functionality In Platform.*
 
-1. Each user will be having wallet and intial credit in that wallet.
+1. For simplicity we will keep the concept Like initial credits everyone will get in their wallet when they register for first time.(30 credit points).
 
-2. If the Educator completed the Learning Sessions then some credit Point must be credited in that users credit wallet. Credits shall only be awarded after the session is marked as completed and verified.
+2. User should be able to Earn credits this can be done if Educator completes session.
 
-3. Accepting a Learning request shall not generate credits.
-
-4. For a 
+3. For Learner when It starts some Learning session then some credit points must Go in reserved state and From this reserved state
 
 ## ***Section4 : Learning Request Management:-***
 
