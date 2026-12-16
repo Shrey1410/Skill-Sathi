@@ -34,7 +34,9 @@ public class SecurityConfig {
         http.cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/skill/suggestions/*/status")
+                        .hasRole("ADMIN")
+                        .requestMatchers(
                         "/api/v1/auth/register",
                         "/api/v1/auth/login",
                         "/api/v1/auth/verify-otp",

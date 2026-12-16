@@ -2,10 +2,12 @@ package com.skillsathi.backend.auth.config;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 import com.skillsathi.backend.utility.service.JWTService;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -55,7 +57,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Jwt jwt = jwtDecoder.decode(token);
                 Map<String, Object> claims = jwtService.decodeToken(token);
                 if (JWTService.TokenType.ACCESS_TOKEN.name().equals(claims.get("tokenType"))) {
-                    JwtAuthenticationToken jwtAuthenticationToken = new JwtAuthenticationToken(jwt);
+                    Object roleClaim = claims.get("role");
+                    List<SimpleGrantedAuthority> authorities = "ADMIN".equals(roleClaim)
+                            ? List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                            : List.of(new SimpleGrantedAuthority("ROLE_USER"));
+                    JwtAuthenticationToken jwtAuthenticationToken = new JwtAuthenticationToken(jwt, authorities);
                     SecurityContextHolder.getContext().setAuthentication(jwtAuthenticationToken);
                 }
             } catch (JwtException | IllegalArgumentException exception) {

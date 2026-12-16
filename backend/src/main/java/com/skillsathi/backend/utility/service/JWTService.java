@@ -2,6 +2,8 @@ package com.skillsathi.backend.utility.service;
 
 import org.springframework.stereotype.Service;
 
+import com.skillsathi.backend.auth.constants.EnumConstants.UserRole;
+
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
@@ -43,7 +45,7 @@ public class JWTService {
     }
 
     /** Generates a signed JWT containing user claims and the selected token type. */
-    public String generateToken(Integer userId, String username, String email, String role,
+    public String generateToken(Integer userId, String username, String email, UserRole role,
             JWTService.TokenType tokenType) {
         long expirationTime = switch (tokenType) {
             case ACCESS_TOKEN -> accessExpirationTime;
@@ -56,7 +58,7 @@ public class JWTService {
                 .claim("userId", userId)
                 .claim("username", username)
                 .claim("email", email)
-                .claim("role", role)
+                .claim("role", role.toString())
                 .build();
         JwsHeader jwsHeader = JwsHeader.with(SignatureAlgorithm.RS256).build();
         JwtEncoderParameters jwtEncoderParameters = JwtEncoderParameters.from(jwsHeader, jwtClaimsSet);

@@ -30,3 +30,8 @@ cloudinary:
 jwt:
   private-key: ${PRIVATE_KEY}
   public-key: ${PUBLIC_KEY}
+app:
+  admin: 
+    magicKey: ${MAGIC_KEY}
+    userName: ${ADMIN_USERNAME}
+    userEmail: ${ADMIN_EMAIL}

@@ -4,6 +4,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.JWTTokenDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPRequestDTO;
@@ -50,6 +51,21 @@ public class AuthController {
         this.userService = userService;
     }
 
+    @PostMapping("/admin/login")
+    public ResponseEntity<Void> adminUserLogin(@RequestBody @Valid AdminLoginRequest adminLoginRequest)
+            throws AuthException {
+        JWTTokenDTO tokens = userService.adminUserLogin(adminLoginRequest);
+        ResponseCookie accessTokenCookie = ResponseCookie.from("accessToken", tokens.getAccessToken())
+                .httpOnly(true).secure(true).sameSite("Strict").path("/").maxAge(Duration.ofMinutes(15)).build();
+        ResponseCookie refreshTokenCookie = ResponseCookie.from("refreshToken", tokens.getRefreshToken())
+                .httpOnly(true).secure(true).sameSite("Strict").path("/api/v1/auth/refresh")
+                .maxAge(Duration.ofDays(7)).build();
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.SET_COOKIE, accessTokenCookie.toString());
+        headers.add(HttpHeaders.SET_COOKIE, refreshTokenCookie.toString());
+        return new ResponseEntity<>(headers, HttpStatus.OK);
+    }
+    
     /**
      * Registers a user and starts email verification without issuing tokens.
      * @param requestDTO validated registration fields
@@ -141,8 +157,7 @@ public class AuthController {
      * @throws AuthException if the account or OTP is invalid or the OTP has expired
      */
     @PutMapping("/update-password")
-    public ResponseEntity<String> updatePassword(@RequestBody @Valid UpdatePasswordRequestDTO requestDTO,
-            @AuthenticationPrincipal Jwt jwt) throws AuthException {
+    public ResponseEntity<String> updatePassword(@RequestBody @Valid UpdatePasswordRequestDTO requestDTO) throws AuthException {
         userService.updateUserPassword(requestDTO.getOtp(), requestDTO.getUserNameOrEmail(),
                 requestDTO.getNewPassword());
         return new ResponseEntity<String>("Password updated successfully.", HttpStatus.OK);

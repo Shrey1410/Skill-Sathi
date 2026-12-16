@@ -1,5 +1,6 @@
 package com.skillsathi.backend.auth.service;
 
+import com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.JWTTokenDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPRequestDTO;
@@ -30,4 +31,5 @@ public interface UserService {
 
     public void updateUserPassword(String otp, String userId, String newPassword) throws AuthException;
 
+    public JWTTokenDTO adminUserLogin(AdminLoginRequest adminLoginRequest) throws AuthException;
 }

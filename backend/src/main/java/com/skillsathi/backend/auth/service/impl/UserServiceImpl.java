@@ -1,5 +1,6 @@
 package com.skillsathi.backend.auth.service.impl;
 
+import com.skillsathi.backend.utility.config.AsyncConfig;
 import com.skillsathi.backend.utility.service.EmailService;
 import com.skillsathi.backend.utility.service.JWTService;
 
@@ -20,9 +21,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.cloudinary.Cloudinary;
+import com.skillsathi.backend.auth.constants.EnumConstants.UserRole;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.JWTTokenDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPRequestDTO;
@@ -42,6 +46,15 @@ import com.skillsathi.backend.utility.service.OTPService;
 @Service
 @Transactional
 public class UserServiceImpl implements UserService {
+
+    @Value("${app.admin.magicKey}")
+    private String adminMagicKey;
+
+    @Value("${app.admin.userName}")
+    private String adminUserName;
+
+    @Value("${app.admin.userEmail}")
+    private String adminUserEmail;
 
     private static final Logger logger = LoggerFactory.getLogger(UserServiceImpl.class);
 
@@ -67,7 +80,7 @@ public class UserServiceImpl implements UserService {
 
     UserServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder, OTPService otpService,
             EmailVerificationCodeRepository emailVerificationCodeRepository, EmailService emailService,
-            JWTService jwtService, Cloudinary cloudinary, ImageFileService imageFileService) {
+            JWTService jwtService, Cloudinary cloudinary, ImageFileService imageFileService, AsyncConfig asyncConfig) {
         this.userRepository = userRepository;
         this.emailVerificationCodeRepository = emailVerificationCodeRepository;
         this.passwordEncoder = passwordEncoder;
@@ -193,9 +206,11 @@ public class UserServiceImpl implements UserService {
             return jwtTokenDTO;
         }
 
-        String accessToken = jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), "USER",
+        String accessToken = jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(),
+                UserRole.USER,
                 JWTService.TokenType.ACCESS_TOKEN);
-        String refreshToken = jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), "USER",
+        String refreshToken = jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(),
+                UserRole.USER,
                 JWTService.TokenType.REFRESH_TOKEN);
         jwtTokenDTO.setAccessToken(accessToken);
         jwtTokenDTO.setRefreshToken(refreshToken);
@@ -218,19 +233,29 @@ public class UserServiceImpl implements UserService {
             throw new AuthException("Refresh token is required.");
         }
         try {
+            JWTTokenDTO tokens = new JWTTokenDTO();
             Map<String, Object> claims = jwtService.decodeRefreshToken(refreshToken);
             Integer userId = ((Number) claims.get("userId")).intValue();
-            User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new AuthException("Invalid user."));
-            if (!Boolean.TRUE.equals(user.getIsEmailVerified())) {
-                throw new AuthException("Email must be verified before login.");
+            String role = (String) claims.get("role");
+            if (role == UserRole.USER.toString()) {
+                User user = userRepository.findById(userId)
+                        .orElseThrow(() -> new AuthException("Invalid user."));
+                if (!Boolean.TRUE.equals(user.getIsEmailVerified())) {
+                    throw new AuthException("Email must be verified before login.");
+                }
+                tokens.setUserDTO(modelMapper.map(user, UserDTO.class));
+                tokens.setAccessToken(
+                        jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), UserRole.USER,
+                                JWTService.TokenType.ACCESS_TOKEN));
+                tokens.setRefreshToken(
+                        jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), UserRole.USER,
+                                JWTService.TokenType.REFRESH_TOKEN));
+            } else {
+                tokens.setAccessToken(jwtService.generateToken(null, adminUserName, adminUserEmail, UserRole.ADMIN,
+                        JWTService.TokenType.ACCESS_TOKEN));
+                tokens.setRefreshToken(jwtService.generateToken(null, adminUserName, adminUserEmail, UserRole.ADMIN,
+                        JWTService.TokenType.REFRESH_TOKEN));
             }
-            JWTTokenDTO tokens = new JWTTokenDTO();
-            tokens.setUserDTO(modelMapper.map(user, UserDTO.class));
-            tokens.setAccessToken(jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), "USER",
-                    JWTService.TokenType.ACCESS_TOKEN));
-            tokens.setRefreshToken(jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), "USER",
-                    JWTService.TokenType.REFRESH_TOKEN));
             return tokens;
         } catch (JwtException | IllegalArgumentException exception) {
             throw new AuthException("Invalid or expired refresh token.");
@@ -354,6 +379,27 @@ public class UserServiceImpl implements UserService {
 
         return bytes;
 
+    }
+
+    /**
+     * (non-Javadoc)
+     * To-Do: Comment to be added
+     * 
+     * @see com.skillsathi.backend.auth.service.UserService#adminUserLogin(com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest)
+     */
+    @Override
+    public JWTTokenDTO adminUserLogin(AdminLoginRequest adminLoginRequest) throws AuthException {
+        if (adminLoginRequest == null || adminLoginRequest.getPasscode() == null
+                || !adminMagicKey.equals(adminLoginRequest.getPasscode())) {
+            throw new AuthException("Incorrect Magic Code.");
+        }
+
+        JWTTokenDTO tokens = new JWTTokenDTO();
+        tokens.setAccessToken(jwtService.generateToken(null, adminUserName, adminUserEmail, UserRole.ADMIN,
+                JWTService.TokenType.ACCESS_TOKEN));
+        tokens.setRefreshToken(jwtService.generateToken(null, adminUserName, adminUserEmail, UserRole.ADMIN,
+                JWTService.TokenType.REFRESH_TOKEN));
+        return tokens;
     }
 
 }

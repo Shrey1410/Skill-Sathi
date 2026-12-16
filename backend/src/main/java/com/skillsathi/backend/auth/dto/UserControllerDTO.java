@@ -126,4 +126,10 @@ public class UserControllerDTO {
         private String userNameOrEmail;
     }
 
+    @Data
+    public static class AdminLoginRequest {
+        @NotBlank(message = MessageConstants.CANNOT_BLANK)
+        private String passcode;
+    }
+
 }
