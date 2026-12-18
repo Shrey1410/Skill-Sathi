@@ -51,6 +51,11 @@ public class AuthController {
         this.userService = userService;
     }
 
+    /**
+     * Authenticates the configured administrator using the configured passcode.
+     * Both tokens are returned as secure, HTTP-only cookies; no token is exposed
+     * in the response body.
+     */
     @PostMapping("/admin/login")
     public ResponseEntity<Void> adminUserLogin(@RequestBody @Valid AdminLoginRequest adminLoginRequest)
             throws AuthException {
@@ -116,7 +121,7 @@ public class AuthController {
      * @throws AuthException if the account or password is invalid
      */
     @PostMapping("/login")
-    public ResponseEntity<UserDTO> loginUser(@RequestBody LoginRequestDTO requestDTO) throws AuthException {
+    public ResponseEntity<UserDTO> loginUser(@RequestBody @Valid LoginRequestDTO requestDTO) throws AuthException {
         JWTTokenDTO jwtTokenDTO = userService.loginUser(requestDTO);
         if (jwtTokenDTO.getAccessToken() == null || jwtTokenDTO.getRefreshToken() == null) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(jwtTokenDTO.getUserDTO());
@@ -137,6 +142,11 @@ public class AuthController {
         return tokenResponse(userService.refreshTokens(refreshToken));
     }
 
+    /**
+     * Writes a newly issued token pair to cookies and returns only the user DTO.
+     * Cookie paths, lifetimes, SameSite, Secure, and HttpOnly settings are kept
+     * consistent for login and refresh responses.
+     */
     private ResponseEntity<UserDTO> tokenResponse(JWTTokenDTO jwtTokenDTO) {
         ResponseCookie accessTokenCookie = ResponseCookie.from("accessToken", jwtTokenDTO.getAccessToken())
                 .httpOnly(true).secure(true).sameSite("Strict").path("/").maxAge(Duration.ofMinutes(15)).build();
@@ -152,7 +162,6 @@ public class AuthController {
     /**
      * Replaces the password after validating the supplied email OTP.
      * @param requestDTO validated OTP, account identifier, and new password
-     * @param jwt authenticated principal (not currently used by this reset flow)
      * @return confirmation message
      * @throws AuthException if the account or OTP is invalid or the OTP has expired
      */
@@ -164,9 +173,10 @@ public class AuthController {
     }
 
     /**
-     * This endpoint clears the accessToken and refreshToken of user.
-     * 
-     * @return
+     * Clears the browser's access and refresh token cookies. This is client-side
+     * logout; it does not revoke already issued JWTs on the server.
+     *
+     * @return confirmation and expired token cookies
      */
     @GetMapping("/logout")
     public ResponseEntity<String> logoutUser() {
@@ -194,7 +204,8 @@ public class AuthController {
     }
 
     /**
-     * Updates the current user's profile and optional profile image.
+     * Updates the current user's profile and optional profile image. The user ID
+     * comes from the access-token principal, never from request data.
      * @param requestDTO profile fields to update
      * @param profileImage optional image file
      * @param jwt authenticated principal
@@ -224,6 +235,7 @@ public class AuthController {
         return new ResponseEntity<UserDTO>(userService.getUserProfile(userId), HttpStatus.OK);
     }
 
+    /** Extracts the authenticated user's ID and rejects requests without a JWT. */
     private Integer authenticatedUserId(Jwt jwt) {
         if (jwt == null) {
             throw new BadCredentialsException("Authentication required.");

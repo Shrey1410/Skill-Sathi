@@ -29,6 +29,7 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder(12);
     }
 
+    /** Uses stateless sessions, the cookie JWT filter, and role protection for suggestion reviews. */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.cors(Customizer.withDefaults())

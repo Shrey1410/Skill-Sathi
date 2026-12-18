@@ -90,7 +90,11 @@ public class UserServiceImpl implements UserService {
         this.imageFileService = imageFileService;
     }
 
-    /** Registers a user, stores a password hash, and starts email verification. */
+    /**
+     * Registers an account after checking required identifiers and username/email
+     * uniqueness. The password is stored only as a hash, email verification starts
+     * immediately, and the returned response contains no authentication tokens.
+     */
     public RegisterResponseDTO registerUser(RegisterRequestDTO registerRequestDTO) throws AuthException {
         String userName = registerRequestDTO.getUserName();
         String emailId = registerRequestDTO.getEmailId();
@@ -124,7 +128,11 @@ public class UserServiceImpl implements UserService {
         return response;
     }
 
-    /** Generates, stores, and emails a five-minute OTP for an existing account. */
+    /**
+     * Generates a fresh five-minute OTP, stores only its password-encoder hash,
+     * resets its attempt counter, and emails the plaintext code. A new record
+     * replaces the account's current code through the repository's email key.
+     */
     public String generateOTPAndSend(String email) throws AuthException {
         User user = userRepository.findByEmailId(email).orElseThrow(() -> new AuthException("Invalid User."));
         String otp = otpService.generateOTP();
@@ -139,7 +147,11 @@ public class UserServiceImpl implements UserService {
         return "OTP Generated and Sent on Email ID.";
     }
 
-    /** Validates an email OTP and enforces its expiry and three-attempt limit. */
+    /**
+     * Checks that the email and OTP are present, a code exists and is unexpired,
+     * and fewer than three attempts have been used. Attempts are incremented
+     * before comparing the hash, so incorrect codes count toward the limit.
+     */
     public Boolean validateOTP(OTPRequestDTO otpRequestDTO) throws AuthException {
         String emailId = otpRequestDTO.getEmail();
         String otp = otpRequestDTO.getOtp();
@@ -201,7 +213,8 @@ public class UserServiceImpl implements UserService {
         JWTTokenDTO jwtTokenDTO = new JWTTokenDTO();
         jwtTokenDTO.setUserDTO(userDTO);
 
-        if (!user.getIsEmailVerified()) {
+        // Do not issue tokens until the account has verified ownership of its email.
+        if (!Boolean.TRUE.equals(user.getIsEmailVerified())) {
             generateOTPAndSend(user.getEmailId());
             return jwtTokenDTO;
         }
@@ -237,7 +250,9 @@ public class UserServiceImpl implements UserService {
             Map<String, Object> claims = jwtService.decodeRefreshToken(refreshToken);
             Integer userId = ((Number) claims.get("userId")).intValue();
             String role = (String) claims.get("role");
-            if (role == UserRole.USER.toString()) {
+            // User refreshes re-check account existence and verification; admin
+            // refreshes use the currently configured administrator identity.
+            if (UserRole.USER.toString().equals(role)) {
                 User user = userRepository.findById(userId)
                         .orElseThrow(() -> new AuthException("Invalid user."));
                 if (!Boolean.TRUE.equals(user.getIsEmailVerified())) {
@@ -262,7 +277,11 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-    /** Replaces a user's password after verifying their email OTP. */
+    /**
+     * Resets a password by username or email after verifying the stored OTP hash
+     * and expiry. On success the password is re-hashed and the OTP is deleted;
+     * incorrect attempts do not consume the email-verification attempt counter.
+     */
     public void updateUserPassword(String otp, String userNameOrEmail, String newPassword) throws AuthException {
         User user = null;
         if (isEmail(userNameOrEmail)) {
@@ -289,7 +308,11 @@ public class UserServiceImpl implements UserService {
         emailVerificationCodeRepository.delete(emailVerificationCode);
     }
 
-    /** Updates supplied profile fields and replaces an optional profile image. */
+    /**
+     * Applies only non-null profile fields. A non-empty image is validated and
+     * uploaded before its URL/public ID replace the stored values. Failure to
+     * delete the old remote image is logged and does not fail the profile update.
+     */
     public UserDTO updateUserProfile(UserDTO profileUpdateDTO, MultipartFile file, Integer userId)
             throws AuthException, InvalidFileException {
         User user = userRepository.findById(userId).orElseThrow(() -> new AuthException("Invalid user Id"));
@@ -330,7 +353,7 @@ public class UserServiceImpl implements UserService {
         return modelMapper.map(savedUser, UserDTO.class);
     }
 
-    /** Returns whether the identifier matches the login email format. */
+    /** Distinguishes the supported email-shaped login identifier from usernames. */
     private boolean isEmail(String email) {
         if (email == null || email.isBlank()) {
             return false;
@@ -339,7 +362,10 @@ public class UserServiceImpl implements UserService {
         return email.matches(emailRegexp);
     }
 
-    /** Validates the filename, extension, size, and decodable image content. */
+    /**
+     * Rejects missing filenames, unsupported extensions, files over 1 MB, and
+     * content that ImageIO cannot decode before attempting the remote upload.
+     */
     private byte[] profileImageValidation(MultipartFile file) throws InvalidFileException {
         String fileName = file.getOriginalFilename();
 

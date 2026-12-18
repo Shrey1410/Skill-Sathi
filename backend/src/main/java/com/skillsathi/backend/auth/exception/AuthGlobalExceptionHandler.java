@@ -14,6 +14,11 @@ import org.slf4j.LoggerFactory;
 
 import jakarta.validation.ConstraintViolationException;
 
+/**
+ * TO-DO: Make this Exception Handler specific to this Package only 
+ * com.skillsathi.backend.auth package only.
+ * AuthGlobalExceptionHandler
+ */
 @RestControllerAdvice
 public class AuthGlobalExceptionHandler {
 

@@ -20,7 +20,15 @@ public class EnumConstants {
     }
 
     public enum ProficiencyLevel {
-        
+        BEGINNER,
+        INTERMEDIATE,
+        ADVANCED,
+        EXPERT
+    }
+
+    public enum UserSkillWishStatus {
+        WISH,
+        ACHIEVED
     }
 
     public enum SkillSuggestionStatus {

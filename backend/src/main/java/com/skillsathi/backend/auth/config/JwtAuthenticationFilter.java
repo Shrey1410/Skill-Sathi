@@ -37,7 +37,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.jwtDecoder = jwtDecoder;
     }
 
-    /** Extracts and validates the access cookie before continuing the filter chain. */
+    /**
+     * Reads only the accessToken cookie, verifies its signature and access-token
+     * type, and maps the role claim to a Spring authority. Missing cookies are
+     * left unauthenticated for Spring Security to handle; invalid tokens clear
+     * the context and continue through the normal authorization rules.
+     */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {

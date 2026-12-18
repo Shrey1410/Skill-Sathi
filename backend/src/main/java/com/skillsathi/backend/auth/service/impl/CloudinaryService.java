@@ -21,6 +21,7 @@ public class CloudinaryService implements ImageFileService {
         this.cloudinary = cloudinary;
     }
 
+    /** Uploads validated profile bytes into the dedicated user_profile folder. */
     public Map<?, ?> uploadImage(byte[] bytes) throws IOException {
         try {
             return cloudinary.uploader().upload(bytes,
@@ -31,6 +32,7 @@ public class CloudinaryService implements ImageFileService {
         }
     }
 
+    /** Deletes by Cloudinary public ID and invalidates cached copies. */
     public Map<?, ?> deleteImage(String publicId) throws IOException {
         try {
             return cloudinary.uploader().destroy(publicId,
