@@ -8,7 +8,6 @@ import java.util.Map;
 import com.skillsathi.backend.utility.service.JWTService;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -22,6 +21,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import com.skillsathi.backend.auth.controller.AuthController;
 
 /**
  * Authenticates requests using a valid access-token cookie.
@@ -50,9 +51,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         Cookie[] cookies = request.getCookies();
         String token = null;
 
+        // Filtering access Token from the cookies
         if (cookies != null) {
             token = Arrays.stream(request.getCookies())
-                    .filter(cookie -> "accessToken".equals(cookie.getName()))
+                    .filter(cookie -> AuthController.ACCESS_TOKEN.equals(cookie.getName()))
                     .map((cookie) -> cookie.getValue())
                     .findFirst().orElse(null);
         }
@@ -61,15 +63,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Jwt jwt = jwtDecoder.decode(token);
                 Map<String, Object> claims = jwtService.decodeToken(token);
-                if (JWTService.TokenType.ACCESS_TOKEN.name().equals(claims.get("tokenType"))) {
-                    Object roleClaim = claims.get("role");
+                if (JWTService.TokenType.ACCESS_TOKEN.name().equals(claims.get(JWTService.TOKEN_TYPE))) {
+                    Object roleClaim = claims.get(JWTService.ROLE);
                     List<SimpleGrantedAuthority> authorities = "ADMIN".equals(roleClaim)
                             ? List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
                             : List.of(new SimpleGrantedAuthority("ROLE_USER"));
                     JwtAuthenticationToken jwtAuthenticationToken = new JwtAuthenticationToken(jwt, authorities);
                     SecurityContextHolder.getContext().setAuthentication(jwtAuthenticationToken);
                 }
-            } catch (JwtException | IllegalArgumentException exception) {
+            } catch (Exception ex) {
                 SecurityContextHolder.clearContext();
             }
         }

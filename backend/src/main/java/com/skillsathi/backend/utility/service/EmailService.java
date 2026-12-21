@@ -38,7 +38,7 @@ public class EmailService {
         try {
             javaMailSender.send(message);
         } catch (MailException exception) {
-            logger.error("Unable to send email to {}", to, exception);
+            logger.error("Unable to send email to {} exception occured: {}", to, exception.getMessage());
             throw exception;
         }
     }

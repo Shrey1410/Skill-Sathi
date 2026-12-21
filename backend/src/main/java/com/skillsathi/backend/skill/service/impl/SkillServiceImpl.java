@@ -41,7 +41,6 @@ import com.skillsathi.backend.skill.service.SkillService;
 @Transactional
 public class SkillServiceImpl implements SkillService {
 
-    private final AsyncConfig asyncConfig;
     private final SkillSuggestionRepository skillSuggestionRepository;
     private final SkillSetRepository skillSetRepository;
     private final UserRepository userRepository;
@@ -51,70 +50,89 @@ public class SkillServiceImpl implements SkillService {
 
     public SkillServiceImpl(SkillSuggestionRepository skillSuggestionRepository,
             SkillSetRepository skillSetRepository, UserRepository userRepository,
-            UserSkillWishRepository userSkillWishRepository, UserSkillRepository userSkillRepository, AsyncConfig asyncConfig) {
+            UserSkillWishRepository userSkillWishRepository, UserSkillRepository userSkillRepository,
+            AsyncConfig asyncConfig) {
         this.skillSuggestionRepository = skillSuggestionRepository;
         this.skillSetRepository = skillSetRepository;
         this.userRepository = userRepository;
         this.userSkillWishRepository = userSkillWishRepository;
         this.userSkillRepository = userSkillRepository;
-        this.asyncConfig = asyncConfig;
     }
 
-    /** Returns all statuses of a user's wishes, with optional text/category filters and explicit paging. */
+    /**
+     * Returns all statuses of a user's wishes, with optional text/category filters
+     * and explicit paging.
+     */
     @Override
     public Page<UserSkillWishDTO> getUserWishList(Integer userId, String query, String category, int pageNo,
             int pageSize)
             throws SkillException {
-        if (userId == null) {
-            throw new SkillException("Invalid user ID.");
+        try {
+            // Verify userId
+            requireUserId(userId);
+
+            // Validate the Optional parameter category and query
+            SkillCategory normalizedCategory = parseEnum(category, SkillCategory.class,
+                    MessageConstants.INVALID_SKILL_CATEGORY);
+
+            String cleanQuery = clean(query);
+
+            // Create a Page request
+            Pageable pageable = PageRequest.of(pageNo, pageSize);
+
+            return userSkillWishRepository.getUserWishList(userId, cleanQuery, normalizedCategory, pageable)
+                    .map(entry -> modelMapper.map(entry, UserSkillWishDTO.class));
+        } catch (Exception e) {
+            throw new SkillException(e.getMessage());
         }
-        // Convert the Category into a Valid Category
-        SkillCategory normalizedCategory = parseEnum(category, SkillCategory.class,
-                MessageConstants.INVALID_SKILL_CATEGORY);
-
-        // Create a Page request
-        Pageable pageable = PageRequest.of(pageNo, pageSize);
-
-        String cleanQuery = clean(query);
-
-        return userSkillWishRepository.getUserWishList(userId, cleanQuery, normalizedCategory, pageable)
-                .map(entry -> modelMapper.map(entry, UserSkillWishDTO.class));
     }
 
-    /** Returns only the authenticated user's skill-card entries, filtered and paged. */
+    /**
+     * Returns only the authenticated user's skill-card entries, filtered and paged.
+     */
     @Override
     public Page<UserSkillDTO> getUserSkillCard(Integer userId, String query, String category, int pageNo,
             int pageSize) throws SkillException {
-        if (userId == null) {
-            throw new SkillException("Invalid user ID.");
+        try {
+            if (userId == null) {
+                throw new SkillException("Invalid user ID.");
+            }
+
+            // Convert the Category into a Valid Category
+            SkillCategory normalizedCategory = parseEnum(category, SkillCategory.class,
+                    MessageConstants.INVALID_SKILL_CATEGORY);
+
+            // Create a Page request
+            Pageable pageable = PageRequest.of(pageNo, pageSize);
+
+            String cleanQuery = clean(query);
+
+            return userSkillRepository.findUserSkillCard(userId, cleanQuery, normalizedCategory, pageable)
+                    .map(entry -> modelMapper.map(entry, UserSkillDTO.class));
+        } catch (Exception e) {
+            throw new SkillException(e.getMessage());
         }
-
-        // Convert the Category into a Valid Category
-        SkillCategory normalizedCategory = parseEnum(category, SkillCategory.class,
-                MessageConstants.INVALID_SKILL_CATEGORY);
-
-        // Create a Page request
-        Pageable pageable = PageRequest.of(pageNo, pageSize);
-
-        String cleanQuery = clean(query);
-
-        return userSkillRepository.findUserSkillCard(userId, cleanQuery, normalizedCategory, pageable)
-                .map(entry -> modelMapper.map(entry, UserSkillDTO.class));
     }
 
-    /** Searches the shared catalog; blank filters are ignored and invalid categories are rejected. */
+    /**
+     * Searches the shared catalog; blank filters are ignored and invalid categories
+     * are rejected.
+     */
     @Override
     public Page<SkillDTO> getSkillSet(String query, String category, int pageNo, int pageSize) {
-        SkillCategory normalizedCategory = parseEnum(category, SkillCategory.class,
-                MessageConstants.INVALID_SKILL_CATEGORY);
-        // Create a Page request
-        Pageable pageable = PageRequest.of(pageNo, pageSize);
+        try {
+            SkillCategory normalizedCategory = parseEnum(category, SkillCategory.class,
+                    MessageConstants.INVALID_SKILL_CATEGORY);
+            // Create a Page request
+            Pageable pageable = PageRequest.of(pageNo, pageSize);
 
-        String cleanQuery = clean(query);
-        return skillSetRepository.search(cleanQuery, normalizedCategory, pageable)
-                .map(skill -> modelMapper.map(skill, SkillDTO.class));
+            String cleanQuery = clean(query);
+            return skillSetRepository.search(cleanQuery, normalizedCategory, pageable)
+                    .map(skill -> modelMapper.map(skill, SkillDTO.class));
+        } catch (Exception e) {
+            throw new SkillException(e.getMessage());
+        }
     }
-
 
     /**
      * Creates or updates one card entry. The caller must own an updated entry;
@@ -272,7 +290,9 @@ public class SkillServiceImpl implements SkillService {
         return modelMapper.map(saved, UserSkillDTO.class);
     }
 
-    /** Re-evaluates every target level for this user/skill pair after card changes. */
+    /**
+     * Re-evaluates every target level for this user/skill pair after card changes.
+     */
     private void synchronizeWishStatus(Integer userId, Integer skillId,
             ProficiencyLevel cardLevel) {
         userSkillWishRepository.findAllByUser_IdAndSkill_Id(userId, skillId).forEach(wish -> {
@@ -308,15 +328,19 @@ public class SkillServiceImpl implements SkillService {
         if (duplicate) {
             throw new SkillException("A skill with this name and category already exists.");
         }
-        Skill skill = dto.getId() == null ? new Skill() : skillSetRepository.findById(dto.getId())
-                .orElseThrow(() -> new SkillException("Skill not found in the catalog."));
+        Skill skill = dto.getId() == null ? new Skill()
+                : skillSetRepository.findById(dto.getId())
+                        .orElseThrow(() -> new SkillException("Skill not found in the catalog."));
         skill.setSkillName(name);
         skill.setSkillCategory(dto.getSkillCategory());
         skill.setDescription(description);
         return modelMapper.map(skillSetRepository.save(skill), SkillDTO.class);
     }
 
-    /** Saves a pending suggestion under the authenticated user after normalizing its text. */
+    /**
+     * Saves a pending suggestion under the authenticated user after normalizing its
+     * text.
+     */
     @Override
     public String suggestSkill(SkillSuggestionRequestDTO dto, Integer userId) {
         requireUserId(userId);
@@ -333,7 +357,10 @@ public class SkillServiceImpl implements SkillService {
         return "Skill suggestion submitted for review.";
     }
 
-    /** Lists all or status-filtered suggestions using the caller-supplied page bounds. */
+    /**
+     * Lists all or status-filtered suggestions using the caller-supplied page
+     * bounds.
+     */
     @Override
     public Page<SkillSuggestionDTO> getSkillSuggestions(String status, int pageNo, int pageSize) {
         SkillSuggestionStatus parsedStatus = parseEnum(status, SkillSuggestionStatus.class,
@@ -372,7 +399,10 @@ public class SkillServiceImpl implements SkillService {
         return modelMapper.map(skillSuggestionRepository.save(suggestion), SkillSuggestionDTO.class);
     }
 
-    /** Resolves the authenticated user or raises a domain error when the account is missing. */
+    /**
+     * Resolves the authenticated user or raises a domain error when the account is
+     * missing.
+     */
     private User findUser(Integer userId) {
         return userRepository.findById(userId).orElseThrow(() -> new SkillException("User not found."));
     }
@@ -395,13 +425,19 @@ public class SkillServiceImpl implements SkillService {
         return normalized;
     }
 
-    /** Converts blank optional filters to null so repository queries omit that filter. */
+    /**
+     * Converts blank optional filters to null so repository queries omit that
+     * filter.
+     */
     private String clean(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
-    /** Rejects missing authenticated user IDs before user-scoped repository operations. */
-    private void requireUserId(Integer userId) {
+    /**
+     * Rejects missing authenticated user IDs before user-scoped repository
+     * operations.
+     */
+    private void requireUserId(Integer userId) throws SkillException {
         if (userId == null) {
             throw new SkillException("Invalid user ID.");
         }

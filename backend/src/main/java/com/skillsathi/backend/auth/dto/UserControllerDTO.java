@@ -48,6 +48,7 @@ public class UserControllerDTO {
 
         private LocalDateTime updatedAt;
 
+        @Size(max = 1000, message = MessageConstants.INVALID_PROFILE_DESCRIPTION)
         private String description;
     }
 
@@ -103,6 +104,21 @@ public class UserControllerDTO {
         private Boolean isEmailVerified;
         private String description;
         private String profileAvatar;
+    }
+
+    /** Only editable profile properties are accepted by the profile update route. */
+    @Data
+    public static class UpdateProfileRequestDTO {
+        @NotBlank(message = MessageConstants.CANNOT_BLANK)
+        @Size(min = 3, message = MessageConstants.INVALID_NAME)
+        private String firstName;
+
+        @NotBlank(message = MessageConstants.CANNOT_BLANK)
+        @Size(min = 3, message = MessageConstants.INVALID_NAME)
+        private String lastName;
+
+        @Size(max = 1000, message = MessageConstants.INVALID_PROFILE_DESCRIPTION)
+        private String description;
     }
 
     @Data

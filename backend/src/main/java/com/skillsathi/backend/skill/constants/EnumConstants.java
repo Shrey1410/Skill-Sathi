@@ -1,5 +1,8 @@
 package com.skillsathi.backend.skill.constants;
 
+/**
+ * EnumConstants
+ */
 public class EnumConstants {
 
     public enum SkillCategory {

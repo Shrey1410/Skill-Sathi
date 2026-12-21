@@ -93,6 +93,22 @@ Request body (extra DTO fields such as `id`, `createdAt`, and `isEmailVerified` 
 
 **Database effects:** inserts `user_info` row and `email_verification_code` row; password and OTP are stored as BCrypt hashes. Sends OTP by email. No token cookies are issued.
 
+### `POST /api/v1/auth/admin/login`
+
+- **Authentication:** Not required; requires configured administrator passcode.
+- **Content-Type:** `application/json`
+- **Request:**
+
+```json
+{ "passcode": "<configured-admin-passcode>" }
+```
+
+**200 OK:** empty response body (`Void`); returns `Set-Cookie` headers for `accessToken` and `refreshToken` with the same cookie attributes and lifetimes as login. The access JWT is issued for the ADMIN role.
+
+**400 Bad Request:** incorrect passcode; standard auth error body with `errorMessage: "Incorrect Magic Code."`.
+
+**Database effects:** none; compares configuration and issues tokens.
+
 ### `POST /api/v1/auth/verify-otp`
 
 - **Authentication:** Not required.
@@ -211,7 +227,7 @@ No request body.
 - **Authentication:** Required; valid `accessToken` cookie.
 - **Content-Type:** `multipart/form-data`
 - **Parts:**
-  - `profile` (required): JSON object deserialized as `UserDTO`; only `firstName`, `lastName`, and `description` are applied when non-null.
+  - `profile` (required): JSON object deserialized as `UpdateProfileRequestDTO`; accepted fields are only `firstName`, `lastName`, and `description`. `firstName` and `lastName` are required and must be 3–100 characters; `description` is optional and at most 1000 characters. Unknown properties such as `id`, `emailId`, and `isEmailVerified` are not part of the request DTO and are ignored by the current Jackson configuration.
   - `profileImage` (optional): image file. Allowed extensions: jpg, jpeg, png; max size 1 MiB; content must decode as an image.
 
 Example `profile` part:
@@ -219,6 +235,8 @@ Example `profile` part:
 ```json
 { "firstName": "Maya", "lastName": "Shah", "description": "Full stack developer" }
 ```
+
+The `profile` JSON part must include both names; send the existing name when changing only the description. The optional image remains a separate `profileImage` file part.
 
 **200 OK:** updated `UserDTO` JSON.
 
@@ -258,3 +276,170 @@ Example `profile` part:
 - OTP lifetime is five minutes and verification allows at most three recorded attempts.
 - The API currently disables CSRF and relies on Secure, SameSite=Strict cookies; browser cross-origin use also depends on CORS configuration.
 - `GET /logout` requires authentication in the current security matcher setup.
+
+---
+
+## Skill API (`/api/v1/skill`)
+
+The backend also exposes skill routes under `/api/v1/skill`. Requests and responses use JSON unless noted. Authenticated routes require the `accessToken` cookie. `GET /skill-set` is public. Catalog writes require authentication under the current security matcher; suggestion review requires role `ADMIN`.
+
+Enums are case-sensitive JSON strings:
+
+- `SkillCategory`: `PROGRAMMING_LANGUAGE`, `FRONTEND_DEVELOPMENT`, `BACKEND_DEVELOPMENT`, `DATABASES`, `CLOUD_COMPUTING`, `DEVOPS`, `DATA_SCIENCE`, `MACHINE_LEARNING_AND_AI`, `UI_UX_DESIGN`, `MOBILE_DEVELOPMENT`, `COMMUNICATION`, `SALES_AND_MARKETING`, `BUSINESS_AND_FINANCE`, `OTHER`.
+- `ProficiencyLevel`: `BEGINNER`, `INTERMEDIATE`, `ADVANCED`, `EXPERT`.
+- Wish status: `WISH`, `ACHIEVED`. Suggestion status: `PENDING`, `APPROVED`, `REJECTED`.
+
+Paged GET endpoints return Spring `Page` objects with `content`, `totalElements`, `totalPages`, `size`, `number`, and paging flags. `pageNo` is zero-based; `pageSize` is 5–30. Defaults are page 0/size 10 except wish-list, which requires both. Optional blank `query` and `category` are ignored. `query` searches skill names.
+
+Skill errors differ from auth errors. Business errors return `{ "message": "..." }`; validation errors return `{ "message": "Validation failed", "errors": ["..."] }`. Authentication errors may use Spring Security's standard response.
+
+### `GET /api/v1/skill/skill-set`
+
+Public catalog search. Optional query parameters: `query`, `category`, `pageNo=0`, `pageSize=10`.
+
+Example: `GET /api/v1/skill/skill-set?query=java&category=PROGRAMMING_LANGUAGE&pageNo=0&pageSize=10`
+
+**200 OK:** page of skill records:
+
+```json
+{
+  "content": [{ "id": 7, "skillName": "Java", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Java programming" }],
+  "totalElements": 1, "totalPages": 1, "size": 10, "number": 0,
+  "numberOfElements": 1, "first": true, "last": true, "empty": false
+}
+```
+
+Read-only query of `skill`.
+
+### `POST /api/v1/skill/skill-set`
+
+Authenticated. Create if `id` is omitted (201); update if present (200).
+
+```json
+{ "skillName": "Java", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Java programming" }
+```
+
+**201 Created / 200 OK:** `{ "id": 7, "skillName": "Java", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Java programming" }` (generated `id` included). Name is 2–100 characters and description 2–1000; both are trimmed. Name must be unique case-insensitively within category. Writes `skill`; errors include duplicate name and missing update ID.
+
+### `GET /api/v1/skill/skill-card`
+
+Authenticated. Optional `query`, `category`, `pageNo=0`, `pageSize=10`.
+
+**200 OK:** page of caller's user skill entries:
+
+```json
+{
+  "content": [{
+    "id": 21,
+    "user": { "userName": "maya_dev", "emailId": "maya@example.com", "id": 42, "firstName": "Maya", "lastName": "Shah", "isEmailVerified": true, "description": "Backend developer", "profileAvatar": null },
+    "skill": { "id": 7 }, "proficiencyLevel": "INTERMEDIATE", "yearsOfExp": 2,
+    "rating": null, "noOfUserRated": null, "completedTeachingSessions": null,
+    "createdAt": "2026-12-19T10:00:00", "updatedAt": "2026-12-19T10:00:00"
+  }],
+  "totalElements": 1, "totalPages": 1, "size": 10, "number": 0,
+  "numberOfElements": 1, "first": true, "last": true, "empty": false
+}
+```
+
+Read-only `user_skill`, scoped to JWT user, with skill reference. User object is the public `UserDTO` shape.
+
+### `POST /api/v1/skill/skill-card`
+
+Authenticated. Create (201) without `id`, update an owned entry (200) with `id`.
+
+```json
+{ "skillId": 7, "proficiencyLevel": "INTERMEDIATE", "yearsOfExp": 2 }
+```
+
+`skillId` and proficiency are required; experience is optional and nonnegative. Response is the `UserSkillDTO` item above. One row per user/skill. Updates cannot lower proficiency or affect another user's entry. Writes `user_skill` and recalculates matching wish statuses transactionally (`ACHIEVED` when card level meets target, otherwise `WISH`).
+
+### `GET /api/v1/skill/wish-list`
+
+Authenticated. Required `pageNo` (>=0), `pageSize` (5–30); optional `query`, `category`.
+
+**200 OK:** page of wish entries:
+
+```json
+{
+  "content": [{
+    "id": 31,
+    "user": { "userName": "maya_dev", "emailId": "maya@example.com", "id": 42, "firstName": "Maya", "lastName": "Shah", "isEmailVerified": true, "description": "Backend developer", "profileAvatar": null },
+    "skill": { "id": 7 }, "targetProficiencyLevel": "ADVANCED", "status": "WISH",
+    "createdAt": "2026-12-19T10:00:00", "updatedAt": "2026-12-19T10:00:00"
+  }],
+  "totalElements": 1, "totalPages": 1, "size": 10, "number": 0,
+  "numberOfElements": 1, "first": true, "last": true, "empty": false
+}
+```
+
+Read-only `user_skill_wish`, scoped to caller.
+
+### `POST /api/v1/skill/wish-list`
+
+Authenticated. Create (201) without `id`; update owned wish with `id` (200).
+
+```json
+{ "skillId": 7, "targetProficiencyLevel": "ADVANCED" }
+```
+
+Response is the `UserSkillWishDTO` item above. Creates/updates `user_skill_wish`; status is calculated against the skill card. Unique per user, skill, and target level; different target levels may coexist. User ID comes from JWT, not request JSON.
+
+### `POST /api/v1/skill/wish-list/move-to-skill-card`
+
+Authenticated. Request:
+
+```json
+{ "wishId": 31, "proficiencyLevel": "INTERMEDIATE", "yearsOfExp": 1 }
+```
+
+**200 OK:** resulting `UserSkillDTO`. Wish ID and proficiency required; experience optional/nonnegative. Only an owned active `WISH` can move. Creates or updates `user_skill`, then recalculates all wishes for that skill in one transaction. Does not delete the wish. Cannot lower existing proficiency.
+
+### `POST /api/v1/skill/suggestions`
+
+Authenticated. Request:
+
+```json
+{ "skillName": "Kotlin", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Kotlin language" }
+```
+
+Name 2–100 and description 2–1000 characters; text is trimmed. **200 OK** plain text: `Skill suggestion submitted for review.` Inserts `skill_suggestion` with caller as author and `PENDING` status; does not create a catalog entry.
+
+### `GET /api/v1/skill/suggestions`
+
+Authenticated. Optional `status` (`PENDING`, `APPROVED`, `REJECTED`), `pageNo=0`, `pageSize=10` (5–30). Current endpoint lists all suggestions, not only caller's.
+
+**200 OK:** page containing `SkillSuggestionDTO`:
+
+```json
+{
+  "content": [{
+    "id": 55,
+    "suggestedBy": { "userName": "maya_dev", "emailId": "maya@example.com", "id": 42, "firstName": "Maya", "lastName": "Shah", "isEmailVerified": true, "description": "Backend developer", "profileAvatar": null },
+    "skillName": "Kotlin", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Kotlin language", "status": "PENDING",
+    "createdAt": "2026-12-19T10:00:00", "updatedAt": "2026-12-19T10:00:00"
+  }],
+  "totalElements": 1, "totalPages": 1, "size": 10, "number": 0,
+  "numberOfElements": 1, "first": true, "last": true, "empty": false
+}
+```
+
+Read-only `skill_suggestion`.
+
+### `PATCH /api/v1/skill/suggestions/{suggestionId}/status`
+
+Requires `ADMIN` role. Request:
+
+```json
+{ "status": "APPROVED" }
+```
+
+Only `APPROVED` or `REJECTED` are final. **200 OK:** updated `SkillSuggestionDTO` (same shape above). Updates a pending suggestion only. Approval also inserts its proposal into `skill` within the same transaction; rejection only updates suggestion status. Missing, already reviewed, or pending review requests return 400.
+
+### Skill API database and response checks
+
+- Verify user-scoped endpoints use JWT `userId`; attempt cross-user updates and confirm 400 with no database mutation.
+- Compare response IDs, enum fields, timestamps, and related records with `skill`, `user_skill`, `user_skill_wish`, and `skill_suggestion`. Responses must contain public profiles only, never password/OTP hashes.
+- Check duplicate catalog names per category, duplicate user/skill cards, and duplicate wish targets; failures must not partially write rows.
+- Verify proficiency increases update wish statuses; decreases and moving achieved wishes fail.
+- Verify only admins can review, only pending suggestions can be reviewed, approval adds one catalog row, and rejection adds none.
+- Exercise missing required fields, invalid enums, negative page numbers, and page sizes outside 5–30. Skill validation errors use `{message, errors}`, separate from auth errors.

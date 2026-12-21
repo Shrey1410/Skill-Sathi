@@ -8,6 +8,9 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
 import jakarta.annotation.PostConstruct;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,13 +27,18 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 
 /**
- * Loads the RSA keys and configures JWT signing and verification.
+ * Defines the configuration for JWT signing
+ * Loads the public and private Key then uses RSA for signing the JWT Tokens
  */
 @Configuration
 public class JWTConfig {
 
+    private static final Logger logger = LoggerFactory.getLogger(JWTConfig.class);
+
     private RSAPrivateKey privateKey;
     private RSAPublicKey publicKey;
+
+    private String ERROR_LOADING_KEYS_MSG = "Could not Load RSA Public and Private keys.";
 
     @Value("${jwt.private-key}")
     private String privateKeyPem;
@@ -38,21 +46,28 @@ public class JWTConfig {
     @Value("${jwt.public-key}")
     private String publicKeyPem;
 
+    /**
+     * Loads the Public and Private Keys
+     */
     @PostConstruct
     public void loadKeys() {
         try {
             KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-            this.privateKey = (RSAPrivateKey) keyFactory.generatePrivate(
-                    new PKCS8EncodedKeySpec(decodePem(privateKeyPem)));
-            this.publicKey = (RSAPublicKey) keyFactory.generatePublic(
-                    new X509EncodedKeySpec(decodePem(publicKeyPem)));
+            this.privateKey = (RSAPrivateKey) keyFactory
+                    .generatePrivate(new PKCS8EncodedKeySpec(decodePem(privateKeyPem)));
+            this.publicKey = (RSAPublicKey) keyFactory.generatePublic(new X509EncodedKeySpec(decodePem(publicKeyPem)));
         } catch (Exception exception) {
-            throw new IllegalArgumentException(
-                    "Could not load JWT RSA keys. Provide PKCS#8 private and X.509 public PEM keys.", exception);
+            logger.error(ERROR_LOADING_KEYS_MSG);
+            throw new IllegalArgumentException(ERROR_LOADING_KEYS_MSG);
         }
     }
 
-    /** Removes PEM formatting and Base64-decodes a key value. */
+    /**
+     * Decodes the key
+     * 
+     * @param key RSA Base64 pem encoded Key
+     * @return
+     */
     private static byte[] decodePem(String key) {
         return Base64.getDecoder().decode(key);
     }

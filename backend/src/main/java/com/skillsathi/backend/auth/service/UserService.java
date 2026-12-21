@@ -7,6 +7,7 @@ import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.RegisterRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.RegisterResponseDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.UserDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.UpdateProfileRequestDTO;
 import com.skillsathi.backend.auth.exception.AuthException;
 import com.skillsathi.backend.auth.exception.InvalidFileException;
 import org.springframework.web.multipart.MultipartFile;
@@ -33,7 +34,7 @@ public interface UserService {
     public UserDTO getUserProfile(Integer userId) throws AuthException;
 
     /** Updates only supplied profile fields and optionally replaces a validated image. */
-    public UserDTO updateUserProfile(UserDTO profileDTO, MultipartFile profileImage, Integer userId)
+    public UserDTO updateUserProfile(UpdateProfileRequestDTO profileDTO, MultipartFile profileImage, Integer userId)
             throws AuthException, InvalidFileException;
 
     /** Verifies the reset OTP and replaces the account password hash. */

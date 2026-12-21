@@ -1,6 +1,6 @@
 # SkillSathi API Test Plan (Postman + Database)
 
-This guide provides repeatable API cases for the endpoints currently implemented under `/api/v1/auth`. Requests assume the backend is running at `http://localhost:8081`. Use a disposable test database and test email account: registration and OTP flows send real email when mail settings are active.
+This guide provides repeatable API cases for the endpoints currently implemented under `/api/v1/auth` and `/api/v1/skill`. Requests assume the backend is running at `http://localhost:8081`. Use a disposable test database and test email account: registration and OTP flows send real email when mail settings are active.
 
 ## Before testing
 
@@ -329,6 +329,128 @@ Send a valid `accessToken` cookie. No body.
 Clear cookies and call logout.
 
 **Expected result:** `401 Unauthorized` or the configured Spring Security unauthenticated response. No database changes.
+
+## Skill API test cases
+
+The following cases use `{{baseUrl}}/api/v1/skill`. Authenticate with the `accessToken` cookie from a verified account, except public catalog search. The admin review route must use an ADMIN JWT. IDs below are examples; capture IDs returned from your run. Skill business errors return `{ "message": "..." }`; skill validation errors return `{ "message": "Validation failed", "errors": ["..."] }`, unlike auth `ApiErrorResponse`.
+
+### Skill database inspection
+
+Run these read-only queries before and after each mutating case (adapt identifiers if your DB differs):
+
+```sql
+SELECT id, skill_name, skill_category, description, created_at, updated_at
+FROM skill WHERE id = 7 OR LOWER(skill_name) = LOWER('Kotlin');
+
+SELECT id, user_id, skill_id, proficiency_level, years_of_exp,
+       rating, no_of_user_rated, completed_teaching_sessions, created_at, updated_at
+FROM user_skill WHERE user_id = 42 ORDER BY id;
+
+SELECT id, user_id, skill_id, target_proficiency_level, status, created_at, updated_at
+FROM user_skill_wish WHERE user_id = 42 ORDER BY id;
+
+SELECT id, user_id, skill_name, skill_category, description, status, created_at, updated_at
+FROM skill_suggestion ORDER BY id DESC;
+```
+
+Never update/delete shared production data for tests. Save row counts and relevant values before negative cases; failed requests must not change them. Use two test users for ownership checks.
+
+### S1. Search catalog — `GET /api/v1/skill/skill-set`
+
+Request: `GET {{baseUrl}}/api/v1/skill/skill-set?query=java&category=PROGRAMMING_LANGUAGE&pageNo=0&pageSize=10`; no auth or body.
+
+**Expected:** 200 JSON `Page<SkillDTO>` with matching catalog records and consistent totals. Example:
+
+```json
+{
+  "content": [{ "id": 7, "skillName": "Java", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Java programming" }],
+  "totalElements": 1, "totalPages": 1, "size": 10, "number": 0,
+  "numberOfElements": 1, "first": true, "last": true, "empty": false
+}
+```
+
+Read-only. Verify item IDs and fields against `skill`; unknown query should return empty `content` and zero `totalElements`.
+
+### S2. Create/update catalog skill — `POST /api/v1/skill/skill-set`
+
+Authenticated JSON request:
+
+```json
+{ "skillName": "Kotlin", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Kotlin language" }
+```
+
+Expect **201 Created** and `SkillDTO`, e.g. `{ "id": 80, "skillName": "Kotlin", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Kotlin language" }`. Verify exactly one matching `skill` row and matching ID. Update by including `"id": 80`; expect 200 and same row updated.
+
+Same name/category in different case should fail with 400 `{ "message": "A skill with this name and category already exists." }`, no insert. Missing update ID returns `Skill not found in the catalog.`. Test blank, short, or oversized names/descriptions; expect 400 and unchanged row count.
+
+### S3. Add/list skill-card — `POST` and `GET /api/v1/skill/skill-card`
+
+Authenticated POST JSON:
+
+```json
+{ "skillId": 80, "proficiencyLevel": "INTERMEDIATE", "yearsOfExp": 2 }
+```
+
+Expect **201 Created** with `UserSkillDTO`: generated `id`, `user`, `skill: { "id": 80 }`, proficiency, experience, rating counters, timestamps. Verify one `user_skill` row for JWT `user_id` and skill 80. Years are optional; negative years must fail with 400 and no write.
+
+Repeat same skill for same user: duplicate error, no extra row. Update using returned entry ID and higher proficiency: **200 OK**, same row ID. Downgrade returns 400 `Proficiency level can only be increased.` with unchanged DB. Updating another user's entry returns 400 ownership error, no changes to either user.
+
+GET `{{baseUrl}}/api/v1/skill/skill-card?pageNo=0&pageSize=10` with cookie. Expect 200 Page JSON. Confirm entries belong to authenticated user and filters/page totals match rows.
+
+### S4. Create/list wishes — `POST` and `GET /api/v1/skill/wish-list`
+
+Authenticated POST JSON:
+
+```json
+{ "skillId": 80, "targetProficiencyLevel": "ADVANCED" }
+```
+
+Expect **201 Created** `UserSkillWishDTO`: generated `id`, public `user`, skill reference, target, status and timestamps. Below target card proficiency yields `WISH`; meeting target yields `ACHIEVED`. Verify one `user_skill_wish` row.
+
+Different target levels for one skill are allowed; duplicate user/skill/target fails with 400 and no extra row. Update owned wish by adding `id`; expect 200 and recalculated status. Cross-user wish ID must fail with no mutation.
+
+GET `{{baseUrl}}/api/v1/skill/wish-list?pageNo=0&pageSize=10` with cookie (both params required). Expect 200 Page JSON and matching rows. Invalid category, missing page parameter, negative page, or page size outside 5–30 returns 400 without database changes.
+
+### S5. Move active wish to skill card — `POST /api/v1/skill/wish-list/move-to-skill-card`
+
+Use an owned wish in `WISH` status:
+
+```json
+{ "wishId": 31, "proficiencyLevel": "ADVANCED", "yearsOfExp": 3 }
+```
+
+Expect **200 OK** `UserSkillDTO`. Verify `user_skill` is created/updated, wish remains, and all wishes for that user/skill become `ACHIEVED` iff resulting proficiency meets target. Repeating after achievement returns 400. Lower-than-existing card proficiency, negative years, and cross-user wish IDs fail with 400 and no DB changes.
+
+### S6. Submit/list skill suggestion — `POST` and `GET /api/v1/skill/suggestions`
+
+Submit authenticated JSON:
+
+```json
+{ "skillName": "Rust", "skillCategory": "PROGRAMMING_LANGUAGE", "description": "Rust language" }
+```
+
+Expect **200 OK** plain text `Skill suggestion submitted for review.` Verify one `skill_suggestion` row with JWT user, trimmed fields, `PENDING`; no matching catalog insertion. Invalid/blank/short/oversized fields fail with 400 and no suggestion row.
+
+GET `{{baseUrl}}/api/v1/skill/suggestions?status=PENDING&pageNo=0&pageSize=10` with auth. Expect 200 `Page<SkillSuggestionDTO>`; objects include id, `suggestedBy` public profile, name/category/description/status/timestamps. Check filter and pagination against rows. Invalid status or pagination returns 400.
+
+### S7. Admin reviews suggestion — `PATCH /api/v1/skill/suggestions/{suggestionId}/status`
+
+Ordinary authenticated user should receive **403 Forbidden**, with no writes. As admin send:
+
+```json
+{ "status": "APPROVED" }
+```
+
+Expect **200 OK** `SkillSuggestionDTO`, status `APPROVED`. Verify suggestion row updated and exactly one matching `skill` row inserted. Reviewing again fails because only pending suggestions are reviewable. Reject a different pending suggestion: status becomes `REJECTED`, no catalog row is inserted. `PENDING`, null, invalid enum, and missing suggestion ID fail; confirm no partial writes.
+
+### Skill API shared checks
+
+- Protected routes without a valid access cookie return 401/403 and never mutate the database.
+- Check types/names: IDs are numbers, enums uppercase strings, timestamps ISO local date-time, pages contain arrays and correct totals.
+- Compare response IDs, owner IDs, foreign keys, enum values and timestamps with persisted rows. Failed operations leave no partial records.
+- Nested `user` and `suggestedBy` expose public profile fields only; no password hashes, OTP hashes, or token values.
+- Creates return 201 for catalog/card/wish and 200 for suggestions/move; reads and updates return 200.
+- Verify wish status synchronization and suggestion approval transaction consistency. Avoid destructive cleanup on shared/production data.
 
 ## Postman test script examples
 

@@ -12,6 +12,7 @@ import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPVerificationResponse
 import com.skillsathi.backend.auth.dto.UserControllerDTO.RegisterRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.RegisterResponseDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.UserDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.UpdateProfileRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.UpdatePasswordRequestDTO;
 import com.skillsathi.backend.auth.exception.AuthException;
 import com.skillsathi.backend.auth.service.UserService;
@@ -51,28 +52,40 @@ public class AuthController {
         this.userService = userService;
     }
 
+    public static final String ACCESS_TOKEN = "accessToken";
+    public static final String REFRESH_TOKEN = "refreshToken";
+
+    private static final Integer EXPIRATION_REFRESH = 7;
+    private static final Integer EXPIRATION_ACCESS = 15;
+
     /**
-     * Authenticates the configured administrator using the configured passcode.
+     * Authenticates the configured administrator using the configured
+     * passcode/magicKey.
      * Both tokens are returned as secure, HTTP-only cookies; no token is exposed
      * in the response body.
      */
     @PostMapping("/admin/login")
-    public ResponseEntity<Void> adminUserLogin(@RequestBody @Valid AdminLoginRequest adminLoginRequest)
+    public ResponseEntity<String> adminUserLogin(@RequestBody @Valid AdminLoginRequest adminLoginRequest)
             throws AuthException {
         JWTTokenDTO tokens = userService.adminUserLogin(adminLoginRequest);
-        ResponseCookie accessTokenCookie = ResponseCookie.from("accessToken", tokens.getAccessToken())
-                .httpOnly(true).secure(true).sameSite("Strict").path("/").maxAge(Duration.ofMinutes(15)).build();
-        ResponseCookie refreshTokenCookie = ResponseCookie.from("refreshToken", tokens.getRefreshToken())
+
+        ResponseCookie accessTokenCookie = ResponseCookie.from(ACCESS_TOKEN, tokens.getAccessToken())
+                .httpOnly(true).secure(true).sameSite("Strict").path("/").maxAge(Duration.ofMinutes(EXPIRATION_ACCESS))
+                .build();
+
+        ResponseCookie refreshTokenCookie = ResponseCookie.from(REFRESH_TOKEN, tokens.getRefreshToken())
                 .httpOnly(true).secure(true).sameSite("Strict").path("/api/v1/auth/refresh")
-                .maxAge(Duration.ofDays(7)).build();
+                .maxAge(Duration.ofDays(EXPIRATION_REFRESH)).build();
+
         HttpHeaders headers = new HttpHeaders();
         headers.add(HttpHeaders.SET_COOKIE, accessTokenCookie.toString());
         headers.add(HttpHeaders.SET_COOKIE, refreshTokenCookie.toString());
-        return new ResponseEntity<>(headers, HttpStatus.OK);
+        return new ResponseEntity<>("Admin Logged In Successfully", headers, HttpStatus.OK);
     }
-    
+
     /**
      * Registers a user and starts email verification without issuing tokens.
+     * 
      * @param requestDTO validated registration fields
      * @return created user and verification message
      * @throws AuthException if the username or email is already in use
@@ -86,6 +99,7 @@ public class AuthController {
 
     /**
      * Verifies the email OTP supplied in the request.
+     * 
      * @param otpRequestDTO validated email and six-digit OTP
      * @return verification result and message
      * @throws AuthException if the OTP is expired, incorrect, or exhausted
@@ -102,6 +116,7 @@ public class AuthController {
 
     /**
      * Generates and emails a new verification OTP.
+     * 
      * @param email recipient email address
      * @return delivery status message
      * @throws AuthException if no account exists for the email
@@ -116,6 +131,7 @@ public class AuthController {
      * Authenticates with a username or email and password. Unverified accounts
      * receive a new OTP and a forbidden response; verified accounts receive
      * their profile with tokens set as HTTP-only cookies.
+     * 
      * @param requestDTO login credentials
      * @return the user profile and, on success, token cookies
      * @throws AuthException if the account or password is invalid
@@ -131,9 +147,11 @@ public class AuthController {
 
     /**
      * Exchanges the refresh-token cookie for a rotated token pair.
+     * 
      * @param refreshToken optional refresh-token cookie
      * @return the user profile and replacement token cookies
-     * @throws AuthException if the cookie is missing or invalid, or the account is unverified
+     * @throws AuthException if the cookie is missing or invalid, or the account is
+     *                       unverified
      */
     @PostMapping("/refresh")
     public ResponseEntity<UserDTO> refreshTokens(
@@ -161,12 +179,14 @@ public class AuthController {
 
     /**
      * Replaces the password after validating the supplied email OTP.
+     * 
      * @param requestDTO validated OTP, account identifier, and new password
      * @return confirmation message
      * @throws AuthException if the account or OTP is invalid or the OTP has expired
      */
     @PutMapping("/update-password")
-    public ResponseEntity<String> updatePassword(@RequestBody @Valid UpdatePasswordRequestDTO requestDTO) throws AuthException {
+    public ResponseEntity<String> updatePassword(@RequestBody @Valid UpdatePasswordRequestDTO requestDTO)
+            throws AuthException {
         userService.updateUserPassword(requestDTO.getOtp(), requestDTO.getUserNameOrEmail(),
                 requestDTO.getNewPassword());
         return new ResponseEntity<String>("Password updated successfully.", HttpStatus.OK);
@@ -206,15 +226,17 @@ public class AuthController {
     /**
      * Updates the current user's profile and optional profile image. The user ID
      * comes from the access-token principal, never from request data.
-     * @param requestDTO profile fields to update
+     * 
+     * @param requestDTO   profile fields to update
      * @param profileImage optional image file
-     * @param jwt authenticated principal
+     * @param jwt          authenticated principal
      * @return updated profile
-     * @throws AuthException if image storage fails or the authenticated user cannot be found
+     * @throws AuthException        if image storage fails or the authenticated user
+     *                              cannot be found
      * @throws InvalidFileException if the supplied image is invalid or unreadable
      */
-    @PutMapping("/update-profile")
-    public ResponseEntity<UserDTO> updateUserProfile(@RequestPart("profile") UserDTO requestDTO,
+    @PutMapping("/user-profile")
+    public ResponseEntity<UserDTO> updateUserProfile(@RequestPart("profile") @Valid UpdateProfileRequestDTO requestDTO,
             @RequestPart(value = "profileImage", required = false) MultipartFile profileImage,
             @AuthenticationPrincipal Jwt jwt) throws AuthException, InvalidFileException {
         return new ResponseEntity<UserDTO>(userService.updateUserProfile(requestDTO, profileImage,
@@ -223,13 +245,15 @@ public class AuthController {
 
     /**
      * Returns the authenticated user's profile.
+     * 
      * @param jwt authenticated principal containing the user ID
      * @return current profile
-     * @throws AuthException if the principal has no user ID or the user does not exist
+     * @throws AuthException if the principal has no user ID or the user does not
+     *                       exist
      */
     @GetMapping("/user-profile")
     public ResponseEntity<UserDTO> getUserProfile(@AuthenticationPrincipal Jwt jwt) throws AuthException {
-        Integer userId = jwt.getClaim("userId");
+        Integer userId = authenticatedUserId(jwt);
         if (userId == null)
             throw new AuthException("User is not Authenticated");
         return new ResponseEntity<UserDTO>(userService.getUserProfile(userId), HttpStatus.OK);
@@ -240,7 +264,11 @@ public class AuthController {
         if (jwt == null) {
             throw new BadCredentialsException("Authentication required.");
         }
-        return jwt.getClaim("userId");
+        Object claim = jwt.getClaim("userId");
+        if (claim instanceof Number userId) {
+            return userId.intValue();
+        }
+        return null;
     }
 
 }

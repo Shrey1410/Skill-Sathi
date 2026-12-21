@@ -10,6 +10,10 @@ import org.slf4j.LoggerFactory;
 import com.cloudinary.Cloudinary;
 import com.skillsathi.backend.auth.service.ImageFileService;
 
+/**
+ * Handle Image Upload and Delete from Cloudinary
+ * CloudinaryService
+ */
 @Service
 public class CloudinaryService implements ImageFileService {
 
@@ -17,7 +21,7 @@ public class CloudinaryService implements ImageFileService {
 
     private final Cloudinary cloudinary;
 
-    CloudinaryService(Cloudinary cloudinary){
+    CloudinaryService(Cloudinary cloudinary) {
         this.cloudinary = cloudinary;
     }
 
