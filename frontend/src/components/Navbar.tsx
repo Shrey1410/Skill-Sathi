@@ -1,5 +1,6 @@
 ﻿import { useState } from "react";
 import { Link } from "react-router-dom";
+import { MenuIcon, SkillSathiMark } from "./icons";
 
 const links : Array<{label: string, href: string}> = [
   { label: "Platform", href: "#platform" },
@@ -25,15 +26,7 @@ const Navbar = () => {
             className="grid size-9 place-items-center rounded-xl bg-[#20231e] text-white"
             aria-hidden="true"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="size-5"
-              stroke="currentColor"
-              strokeWidth="1.8"
-            >
-              <path d="M12 3v18M3 12h18M5.64 5.64l12.72 12.72m0-12.72L5.64 18.36" />
-            </svg>
+            <SkillSathiMark />
           </span>
           SkillSathi
         </Link>
@@ -75,21 +68,7 @@ const Navbar = () => {
           onClick={() => setMenuOpen((open) => !open)}
           className="grid size-11 place-items-center rounded-full border border-black/15 md:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            className="size-5"
-            aria-hidden="true"
-          >
-            {menuOpen ? (
-              <path d="m6 6 12 12M18 6 6 18" />
-            ) : (
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            )}
-          </svg>
+          <MenuIcon open={menuOpen} />
         </button>
       </nav>
 

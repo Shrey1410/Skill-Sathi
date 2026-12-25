@@ -4,6 +4,7 @@
 import type { FC } from "react";
 import Navbar from "../components/Navbar";
 import { Link } from "react-router-dom";
+import { ArrowUpRightIcon, FlowArrowsIcon, InterviewIcon, type InterviewIconKind } from "../components/icons";
 
 /**
  * Platform Feature List - Section 2
@@ -34,68 +35,27 @@ const platformAreas : Array<{title: string, label: string, description: string}>
 /**
  * Enum Representing Interview Modes
  */
-enum InterviewModeIconType{ TECHNICAL, BEHAVIOURAL, MANAGEMENT}
-
 /**
  * Platform Interview Mode List - Section 3
  */
-const interviewModes : Array<{title: string, description: string, icon: InterviewModeIconType}> = [
+const interviewModes : Array<{title: string, description: string, icon: InterviewIconKind}> = [
   {
     title: "Technical",
     description: "Explore technical knowledge, software engineering, coding concepts, system design, and related professional skills.",
-    icon: InterviewModeIconType.TECHNICAL,
+    icon: "technical",
   },
   {
     title: "Behavioural",
     description: "Practice questions about communication, teamwork, ownership, adaptability, and professional situations.",
-    icon: InterviewModeIconType.BEHAVIOURAL,
+    icon: "behavioural",
   },
   {
     title: "Management",
     description: "Prepare for leadership, decision-making, stakeholder management, and project scenarios.",
-    icon: InterviewModeIconType.MANAGEMENT,
+    icon: "management",
   },
 ];
 
-
-/**
- * Icons corresponding to the Interview Modes
- * @param type of Interview Mode
- * @returns 
- */
-const InterviewModeIcon = ({ type }: { type: InterviewModeIconType }) => { return (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.6"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="size-5"
-    aria-hidden="true"
-  >
-    {type === InterviewModeIconType.TECHNICAL && (
-      <>
-        <rect x="3.5" y="4" width="17" height="13" rx="2" />
-        <path d="M8 21h8m-4-4v4m-3-11 2-2-2-2m6 0-2 2 2 2" />
-      </>
-    )}
-    {type === InterviewModeIconType.BEHAVIOURAL && (
-      <>
-        <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h9A2.5 2.5 0 0 1 18 5.5v5a2.5 2.5 0 0 1-2.5 2.5H10l-4 3v-3.2a2.5 2.5 0 0 1-2-2.3v-5Z" />
-        <path d="M9 17h5.5a2.5 2.5 0 0 0 2.5-2.5V14m-8-5h.01M12 9h.01M15 9h.01" />
-      </>
-    )}
-    {type === InterviewModeIconType.MANAGEMENT && (
-      <>
-        <rect x="9" y="3" width="6" height="5" rx="1.5" />
-        <rect x="3" y="16" width="6" height="5" rx="1.5" />
-        <rect x="15" y="16" width="6" height="5" rx="1.5" />
-        <path d="M12 8v4m-6 4v-2h12v2m-6-4H6v4m6-4h6v4" />
-      </>
-    )}
-  </svg>
-) }
 
 /**
  * Main Home Page component
@@ -176,15 +136,7 @@ const HomePage : FC = () => {
                   aria-hidden="true"
                   className="absolute left-1/2 top-1/2 grid size-[34%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#20231e] text-white shadow-2xl shadow-black/20"
                 >
-                  <svg viewBox="0 0 100 100" fill="none" className="size-[48%]">
-                    <path
-                      d="M19 39h51l-11-11m11 11L59 50M81 61H30l11 11m-11-11 11-11"
-                      stroke="currentColor"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  <FlowArrowsIcon />
                 </div>
                 <div className="absolute left-[6%] top-[25%] flex items-center gap-3 rounded-2xl border border-black/10 bg-white p-3.5 shadow-[0_12px_40px_rgba(0,0,0,0.08)] sm:left-[8%] sm:p-4">
                   <span className="grid size-10 place-items-center rounded-xl bg-black text-xs font-bold text-white">
@@ -254,9 +206,7 @@ const HomePage : FC = () => {
                       0{index + 1} <span className="mx-1.5 text-[#c7c8c0]">/</span> {area.label}
                     </p>
                     <span className="grid size-9 place-items-center rounded-full border border-[#20231e]/10 bg-white transition-transform group-hover:translate-x-1" aria-hidden="true">
-                      <svg viewBox="0 0 20 20" fill="none" className="size-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M5 15 15 5M6 5h9v9" />
-                      </svg>
+                      <ArrowUpRightIcon />
                     </span>
                   </div>
                   <h3 className="mt-7 text-xl font-semibold tracking-tight">
@@ -295,7 +245,7 @@ const HomePage : FC = () => {
                   <span
                     className="grid size-11 place-items-center rounded-xl bg-[#20231e] text-white transition-transform group-hover:rotate-[-5deg]"
                   >
-                    <InterviewModeIcon type={mode.icon} />
+                    <InterviewIcon kind={mode.icon} />
                   </span>
                   <h3 className="mt-7 text-lg font-semibold">{mode.title}</h3>
                   <p className="mt-2 text-sm leading-6 text-black/60">
