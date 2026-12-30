@@ -1,70 +1,86 @@
 ﻿/**
  * Home Page
+ * Reviewed by : Shrey Chamoli
  */
 import type { FC } from "react";
 import Navbar from "../components/Navbar";
 import { Link } from "react-router-dom";
-import { ArrowUpRightIcon, FlowArrowsIcon, InterviewIcon, type InterviewIconKind } from "../components/icons";
+import {
+  ArrowUpRightIcon,
+  FlowArrowsIcon,
+  InterviewIcon,
+} from "../components/icons";
+import { InterviewIconType } from "../constants/constants";
 
 /**
- * Platform Feature List - Section 2
+ * Platform Feature List
  */
-const platformAreas : Array<{title: string, label: string, description: string}> = [
+const platformAreas: Array<{
+  title: string;
+  label: string;
+  description: string;
+}> = [
   {
     title: "Connect",
     label: "Professional discovery",
-    description: "Discover and connect with professionals through focused conversations.",
+    description:
+      "Discover and connect with professionals through focused conversations.",
   },
   {
     title: "Guidance",
     label: "Human conversation, with optional AI",
-    description: "Discuss professional questions with people and bring in AI assistance when useful.",
+    description:
+      "Discuss professional questions with people and bring in AI assistance when useful.",
   },
   {
     title: "Skill Assessments",
     label: "Assess your skills",
-    description: "Assess your skills and earn credits through eligible successful assessments.",
+    description:
+      "Assess your skills and earn credits through eligible successful assessments.",
   },
   {
     title: "AI Interviews",
     label: "Dedicated AI practice",
-    description: "Practice technical, behavioural, and management interviews with AI-driven questions and feedback.",
+    description:
+      "Practice technical, behavioural, and management interviews with AI-driven questions and feedback.",
   },
 ];
 
 /**
- * Enum Representing Interview Modes
+ * Platform Interview Mode List
  */
-/**
- * Platform Interview Mode List - Section 3
- */
-const interviewModes : Array<{title: string, description: string, icon: InterviewIconKind}> = [
+const interviewModes: Array<{
+  title: string;
+  description: string;
+  icon: InterviewIconType;
+}> = [
   {
     title: "Technical",
-    description: "Explore technical knowledge, software engineering, coding concepts, system design, and related professional skills.",
-    icon: "technical",
+    description:
+      "Explore technical knowledge, software engineering, coding concepts, system design, and related professional skills.",
+    icon: InterviewIconType.TECHNICAL,
   },
   {
     title: "Behavioural",
-    description: "Practice questions about communication, teamwork, ownership, adaptability, and professional situations.",
-    icon: "behavioural",
+    description:
+      "Practice questions about communication, teamwork, ownership, adaptability, and professional situations.",
+    icon: InterviewIconType.BEHAVIOURAL,
   },
   {
     title: "Management",
-    description: "Prepare for leadership, decision-making, stakeholder management, and project scenarios.",
-    icon: "management",
+    description:
+      "Prepare for leadership, decision-making, stakeholder management, and project scenarios.",
+    icon: InterviewIconType.MANAGEMENT,
   },
 ];
 
-
 /**
  * Main Home Page component
- * @returns 
+ * @returns
  */
-const HomePage : FC = () => {
+const HomePage: FC = () => {
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-[#20231e]">
-
       {/* Navbar Section */}
       <Navbar />
 
@@ -82,7 +98,10 @@ const HomePage : FC = () => {
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 pb-20 pt-16 sm:px-8 sm:pb-24 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-12 lg:pb-28 lg:pt-24">
             <div className="max-w-xl lg:py-4">
               <h1 className="max-w-[11ch] text-[clamp(2.75rem,5.5vw,4.75rem)] font-semibold leading-[0.98] tracking-[-0.065em]">
-                Grow with people. <span className="text-[#92958b]">Get ready for what&apos;s next.</span>
+                Grow with people.{" "}
+                <span className="text-[#92958b]">
+                  Get ready for what&apos;s next.
+                </span>
               </h1>
               <p className="mt-6 max-w-md text-base leading-7 text-[#686b63] sm:text-lg sm:leading-8">
                 Validate your skills, exchange professional guidance, and
@@ -114,7 +133,7 @@ const HomePage : FC = () => {
             </div>
 
             <div className="relative mx-auto w-full max-w-125 lg:ml-auto">
-              <div className="relative aspect-[1.08/1] overflow-hidden rounded-4xl border border-[#20231e]/[0.06] bg-[#f0efe9] shadow-[0_30px_90px_rgba(48,50,40,0.12)] sm:rounded-[2.5rem]">
+              <div className="relative aspect-[1.08/1] overflow-hidden rounded-4xl border border-[#20231e]/6 bg-[#f0efe9] shadow-[0_30px_90px_rgba(48,50,40,0.12)] sm:rounded-[2.5rem]">
                 <div
                   aria-hidden="true"
                   className="absolute inset-0 opacity-50"
@@ -189,7 +208,9 @@ const HomePage : FC = () => {
           <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-20 lg:px-12">
             <div className="mb-12 flex flex-col gap-5 sm:mb-14 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#85887f]">One platform, more possibility</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#85887f]">
+                  One platform, more possibility
+                </p>
                 <h2 className="mt-4 max-w-xl text-3xl font-semibold tracking-[-0.055em] sm:text-4xl">
                   Find your next step forward.
                 </h2>
@@ -203,9 +224,14 @@ const HomePage : FC = () => {
                 >
                   <div className="flex items-center justify-between">
                     <p className="text-[11px] font-semibold tracking-[0.13em] text-[#85887f]">
-                      0{index + 1} <span className="mx-1.5 text-[#c7c8c0]">/</span> {area.label}
+                      0{index + 1}{" "}
+                      <span className="mx-1.5 text-[#c7c8c0]">/</span>{" "}
+                      {area.label}
                     </p>
-                    <span className="grid size-9 place-items-center rounded-full border border-[#20231e]/10 bg-white transition-transform group-hover:translate-x-1" aria-hidden="true">
+                    <span
+                      className="grid size-9 place-items-center rounded-full border border-[#20231e]/10 bg-white transition-transform group-hover:translate-x-1"
+                      aria-hidden="true"
+                    >
                       <ArrowUpRightIcon />
                     </span>
                   </div>
@@ -242,9 +268,7 @@ const HomePage : FC = () => {
                   key={mode.title}
                   className="group rounded-2xl border border-[#20231e]/10 bg-white p-5 transition duration-200 hover:-translate-y-1 hover:border-[#20231e]/20 hover:shadow-[0_18px_45px_rgba(48,50,40,0.08)] sm:p-6"
                 >
-                  <span
-                    className="grid size-11 place-items-center rounded-xl bg-[#20231e] text-white transition-transform group-hover:rotate-[-5deg]"
-                  >
+                  <span className="grid size-11 place-items-center rounded-xl bg-[#20231e] text-white transition-transform group-hover:rotate-[-5deg]">
                     <InterviewIcon kind={mode.icon} />
                   </span>
                   <h3 className="mt-7 text-lg font-semibold">{mode.title}</h3>
@@ -256,7 +280,6 @@ const HomePage : FC = () => {
             </div>
           </div>
         </section>
-
       </main>
 
       {/* Footer Section */}
@@ -277,5 +300,3 @@ const HomePage : FC = () => {
 };
 
 export default HomePage;
-
-

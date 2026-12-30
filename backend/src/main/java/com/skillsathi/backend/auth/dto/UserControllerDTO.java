@@ -148,4 +148,35 @@ public class UserControllerDTO {
         private String passcode;
     }
 
+    @Data
+    public static class GoogleLoginRequestDTO {
+        @NotBlank(message = MessageConstants.CANNOT_BLANK)
+        private String idToken;
+    }
+
+    @Data
+    public static class GoogleRegistrationRequestDTO {
+        @NotBlank(message = MessageConstants.CANNOT_BLANK)
+        private String idToken;
+
+        @NotBlank(message = MessageConstants.CANNOT_BLANK)
+        @Pattern(regexp = "^[a-zA-Z].{2,}$", message = MessageConstants.INVALID_USERNAME)
+        private String userName;
+
+        @NotBlank(message = MessageConstants.CANNOT_BLANK)
+        @Size(min = 3, message = MessageConstants.INVALID_NAME)
+        private String firstName;
+
+        @NotBlank(message = MessageConstants.CANNOT_BLANK)
+        @Size(min = 3, message = MessageConstants.INVALID_NAME)
+        private String lastName;
+    }
+
+    @Data
+    public static class GoogleLoginResponseDTO {
+        private boolean registrationRequired;
+        private UserDTO userDTO;
+        private JWTTokenDTO tokens;
+    }
+
 }

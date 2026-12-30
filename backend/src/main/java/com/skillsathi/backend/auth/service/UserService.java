@@ -1,6 +1,9 @@
 package com.skillsathi.backend.auth.service;
 
 import com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleLoginRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleRegistrationRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleLoginResponseDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.JWTTokenDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPRequestDTO;
@@ -42,4 +45,8 @@ public interface UserService {
 
     /** Authenticates the configured administrator using the server-side magic key. */
     public JWTTokenDTO adminUserLogin(AdminLoginRequest adminLoginRequest) throws AuthException;
+
+    public GoogleLoginResponseDTO googleLogin(GoogleLoginRequestDTO googleLoginRequestDTO) throws AuthException;
+
+    public JWTTokenDTO completeGoogleRegistration(GoogleRegistrationRequestDTO requestDTO) throws AuthException;
 }

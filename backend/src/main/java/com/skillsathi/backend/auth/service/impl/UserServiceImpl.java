@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.awt.image.BufferedImage;
 
 import javax.imageio.ImageIO;
@@ -22,10 +23,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.multipart.MultipartFile;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseToken;
 
 import com.cloudinary.Cloudinary;
 import com.skillsathi.backend.auth.constants.EnumConstants.UserRole;
+import com.skillsathi.backend.auth.constants.EnumConstants.AuthProvider;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleLoginRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleRegistrationRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleLoginResponseDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.JWTTokenDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPRequestDTO;
@@ -35,10 +42,12 @@ import com.skillsathi.backend.auth.dto.UserControllerDTO.UserDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.UpdateProfileRequestDTO;
 import com.skillsathi.backend.auth.entity.EmailVerificationCode;
 import com.skillsathi.backend.auth.entity.User;
+import com.skillsathi.backend.auth.entity.UserAuthProvider;
 import com.skillsathi.backend.auth.exception.AuthException;
 import com.skillsathi.backend.auth.exception.InvalidFileException;
 import com.skillsathi.backend.auth.repository.EmailVerificationCodeRepository;
 import com.skillsathi.backend.auth.repository.UserRepository;
+import com.skillsathi.backend.auth.repository.UserAuthProviderRepository;
 import com.skillsathi.backend.auth.service.ImageFileService;
 import com.skillsathi.backend.auth.service.UserService;
 import com.skillsathi.backend.utility.service.OTPService;
@@ -64,6 +73,8 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
 
+    private final UserAuthProviderRepository userAuthProviderRepository;
+
     private final PasswordEncoder passwordEncoder;
 
     private final OTPService otpService;
@@ -78,10 +89,12 @@ public class UserServiceImpl implements UserService {
 
     private static final Integer MAX_FILE_SIZE = 1024 * 1024;
 
-    UserServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder, OTPService otpService,
+    UserServiceImpl(UserRepository userRepository, UserAuthProviderRepository userAuthProviderRepository,
+            PasswordEncoder passwordEncoder, OTPService otpService,
             EmailVerificationCodeRepository emailVerificationCodeRepository, EmailService emailService,
             JWTService jwtService, Cloudinary cloudinary, ImageFileService imageFileService, AsyncConfig asyncConfig) {
         this.userRepository = userRepository;
+        this.userAuthProviderRepository = userAuthProviderRepository;
         this.emailVerificationCodeRepository = emailVerificationCodeRepository;
         this.passwordEncoder = passwordEncoder;
         this.otpService = otpService;
@@ -206,7 +219,8 @@ public class UserServiceImpl implements UserService {
                 throw new AuthException("Incorrect OTP.");
             }
 
-            User user = userRepository.findByEmailId(emailId).orElseThrow(() -> new AuthException("User Does not exits."));
+            User user = userRepository.findByEmailId(emailId)
+                    .orElseThrow(() -> new AuthException("User Does not exits."));
             user.setIsEmailVerified(true);
             userRepository.save(user);
 
@@ -471,12 +485,112 @@ public class UserServiceImpl implements UserService {
                     || !adminMagicKey.equals(adminLoginRequest.getPasscode())) {
                 throw new AuthException("Incorrect Magic Code.");
             }
-
             JWTTokenDTO tokens = new JWTTokenDTO();
             tokens.setAccessToken(jwtService.generateToken(123, adminUserName, adminUserEmail, UserRole.ADMIN,
                     JWTService.TokenType.ACCESS_TOKEN));
             tokens.setRefreshToken(jwtService.generateToken(123, adminUserName, adminUserEmail, UserRole.ADMIN,
                     JWTService.TokenType.REFRESH_TOKEN));
+            return tokens;
+        } catch (Exception e) {
+            throw new AuthException(e.getMessage());
+        }
+    }
+
+    public GoogleLoginResponseDTO googleLogin(GoogleLoginRequestDTO requestDTO) throws AuthException {
+        try {
+            if (requestDTO == null || requestDTO.getIdToken().isBlank()) {
+                throw new AuthException("Invalid Firebase Id Token.");
+            }
+            FirebaseToken firebaseToken = verifyGoogleIdToken(requestDTO.getIdToken());
+            User user = userRepository.findByEmailId(firebaseToken.getEmail()).orElse(null);
+            GoogleLoginResponseDTO response = new GoogleLoginResponseDTO();
+            if (user == null) {
+                response.setRegistrationRequired(true);
+                return response;
+            }
+            ensureGoogleProvider(user, firebaseToken.getUid());
+            response.setRegistrationRequired(false);
+            response.setUserDTO(modelMapper.map(user, UserDTO.class));
+            response.setTokens(issueUserTokens(user));
+            return response;
+        } catch (AuthException e) {
+            throw e;
+        } catch (Exception e) {
+            logger.warn("Firebase Google login failed", e);
+            throw new AuthException("Invalid or unverifiable Firebase ID token.");
+        }
+    }
+
+    @Override
+    public JWTTokenDTO completeGoogleRegistration(GoogleRegistrationRequestDTO requestDTO) throws AuthException {
+        try {
+            if (requestDTO == null || requestDTO.getIdToken().isBlank()) {
+                throw new AuthException("Invalid Firebase Id Token.");
+            }
+            FirebaseToken firebaseToken = verifyGoogleIdToken(requestDTO.getIdToken());
+            if (userRepository.findByEmailId(firebaseToken.getEmail()).isPresent()) {
+                throw new AuthException("An account with this email already exists. Sign in with Google instead.");
+            }
+            if (userRepository.findByUserName(requestDTO.getUserName()).isPresent()) {
+                throw new AuthException("Username already exists.");
+            }
+
+            User user = new User();
+            user.setEmailId(firebaseToken.getEmail());
+            user.setUserName(requestDTO.getUserName());
+            user.setFirstName(requestDTO.getFirstName());
+            user.setLastName(requestDTO.getLastName());
+            user.setIsEmailVerified(true);
+            user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+            user = userRepository.save(user);
+            ensureGoogleProvider(user, firebaseToken.getUid());
+
+            return issueUserTokens(user);
+        } catch (AuthException e) {
+            throw e;
+        } catch (Exception e) {
+            logger.warn("Firebase Google registration completion failed", e);
+            throw new AuthException("Unable to complete Google registration.");
+        }
+    }
+
+    private FirebaseToken verifyGoogleIdToken(String idToken) throws AuthException {
+        if (idToken == null || idToken.isBlank())
+            throw new AuthException("Firebase ID token is required.");
+        try {
+            FirebaseToken token = FirebaseAuth.getInstance().verifyIdToken(idToken);
+            if (token.getEmail() == null || token.getEmail().isBlank()
+                    || !Boolean.TRUE.equals(token.isEmailVerified())) {
+                throw new AuthException("A verified email is required for Google login.");
+            }
+            return token;
+        } catch (AuthException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AuthException("Invalid or unverifiable Firebase ID token.");
+        }
+    }
+
+    private void ensureGoogleProvider(User user, String firebaseUid) {
+        if (userAuthProviderRepository.findByUserIdAndProvider(user.getId(), AuthProvider.GOOGLE_PROVIDER).isEmpty()) {
+            UserAuthProvider provider = new UserAuthProvider();
+            provider.setUser(user);
+            provider.setProvider(AuthProvider.GOOGLE_PROVIDER);
+            provider.setProviderId(firebaseUid.hashCode() & Integer.MAX_VALUE);
+            userAuthProviderRepository.save(provider);
+        }
+    }
+
+    private JWTTokenDTO issueUserTokens(User user) throws AuthException {
+        try {
+            JWTTokenDTO tokens = new JWTTokenDTO();
+            tokens.setUserDTO(modelMapper.map(user, UserDTO.class));
+            tokens.setAccessToken(
+                    jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), UserRole.USER,
+                            JWTService.TokenType.ACCESS_TOKEN));
+            tokens.setRefreshToken(
+                    jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), UserRole.USER,
+                            JWTService.TokenType.REFRESH_TOKEN));
             return tokens;
         } catch (Exception e) {
             throw new AuthException(e.getMessage());

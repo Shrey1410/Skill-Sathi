@@ -1,3 +1,4 @@
+# All external configurations are defined Here in application.yml
 spring:
   application:
     name: backend
@@ -31,6 +32,9 @@ jwt:
   private-key: ${PRIVATE_KEY}
   public-key: ${PUBLIC_KEY}
 app:
+  firebase:
+    service-account-key: ${FIREBASE_SERVICE_ACCOUNT_KEY:serviceAccountKey.json}
+    project-id: ${FIREBASE_PROJECT_ID:}
   admin: 
     magicKey: ${MAGIC_KEY}
     userName: ${ADMIN_USERNAME}

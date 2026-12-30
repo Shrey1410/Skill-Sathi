@@ -1,12 +1,13 @@
-import { getApp, getApps, initializeApp } from "firebase/app";
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signOut,
-} from "firebase/auth";
+/**
+ * Firebase Configuration for Google Authentication
+ */
+import { initializeApp } from "firebase/app";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 
-const requiredConfig = {
+/**
+ * Load environment configuration of Firebase
+ */
+const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
@@ -16,12 +17,7 @@ const requiredConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
 };
 
-const configIsPresent = Object.values(requiredConfig).every(Boolean);
-const firebaseApp = configIsPresent
-  ? getApps().length > 0
-    ? getApp()
-    : initializeApp(requiredConfig)
-  : null;
+const firebaseApp = initializeApp(firebaseConfig)
 
 export const firebaseAuth = firebaseApp ? getAuth(firebaseApp) : null;
 

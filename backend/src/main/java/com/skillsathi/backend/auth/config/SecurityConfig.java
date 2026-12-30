@@ -2,7 +2,6 @@ package com.skillsathi.backend.auth.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -20,8 +19,11 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtFilter) {
+    private final CustomCorsConfiguration customCorsConfiguration;
+
+    public SecurityConfig(JwtAuthenticationFilter jwtFilter, CustomCorsConfiguration customCorsConfiguration) {
         this.jwtFilter = jwtFilter;
+        this.customCorsConfiguration = customCorsConfiguration;
     }
 
     @Bean
@@ -32,7 +34,7 @@ public class SecurityConfig {
     /** Uses stateless sessions, the cookie JWT filter, and role protection for suggestion reviews. */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http.cors(Customizer.withDefaults())
+        http.cors(c -> c.configurationSource(customCorsConfiguration))
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/skill/suggestions/*/status")
@@ -40,6 +42,8 @@ public class SecurityConfig {
                         .requestMatchers(
                         "/api/v1/auth/register",
                         "/api/v1/auth/login",
+                        "/api/v1/auth/google",
+                        "/api/v1/auth/google/complete-registration",
                         "/api/v1/auth/verify-otp",
                         "/api/v1/auth/new-otp",
                         "/api/v1/auth/refresh",

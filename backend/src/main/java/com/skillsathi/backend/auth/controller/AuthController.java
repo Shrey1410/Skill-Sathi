@@ -5,6 +5,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleLoginRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleRegistrationRequestDTO;
+import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleLoginResponseDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.JWTTokenDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.OTPRequestDTO;
@@ -257,6 +260,21 @@ public class AuthController {
         if (userId == null)
             throw new AuthException("User is not Authenticated");
         return new ResponseEntity<UserDTO>(userService.getUserProfile(userId), HttpStatus.OK);
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<?> loginUsingGoogle(@RequestBody @Valid GoogleLoginRequestDTO googleLoginRequestBody) throws AuthException {
+        GoogleLoginResponseDTO result = userService.googleLogin(googleLoginRequestBody);
+        if (result.isRegistrationRequired()) {
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(result);
+        }
+        return tokenResponse(result.getTokens());
+    }
+
+    @PostMapping("/google/complete-registration")
+    public ResponseEntity<UserDTO> completeGoogleRegistration(
+            @RequestBody @Valid GoogleRegistrationRequestDTO requestDTO) throws AuthException {
+        return tokenResponse(userService.completeGoogleRegistration(requestDTO));
     }
 
     /** Extracts the authenticated user's ID and rejects requests without a JWT. */
