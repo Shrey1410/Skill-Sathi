@@ -9,6 +9,11 @@ import BrandingSideBar from "../components/BrandingSideBar";
 import axios from "axios";
 import { GOOGLE_REGISTRATION_ID_TOKEN } from "../constants/constants";
 import OtpInput from "../components/OtpInput";
+import {
+  fetchCurrentUser,
+  getAuthErrorMessage,
+} from "../store/authSlice";
+import { useAppDispatch } from "../store/hooks";
 
 const passwordPattern =
   "^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[@$!%*?&#])[A-Za-z\\d@$!%*?&#]{8,}$";
@@ -28,6 +33,7 @@ interface EmailVerificationFormData {
 
 const RegisterPage = () => {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
 
   const [googleIdToken, setGoogleIdToken] = useState(
     () => sessionStorage.getItem(GOOGLE_REGISTRATION_ID_TOKEN) ?? "",
@@ -82,6 +88,7 @@ const RegisterPage = () => {
         setGoogleIdToken(idToken);
         navigate("/register", { replace: true });
       } else {
+        await dispatch(fetchCurrentUser({ force: true })).unwrap();
         navigate("/");
       }
     } catch (error) {
@@ -92,12 +99,10 @@ const RegisterPage = () => {
         code !== "auth/cancelled-popup-request"
       ) {
         setGoogleError(
-          axios.isAxiosError(error)
-            ? (error.response?.data?.errorMessage ??
-                "Google sign-in failed. Please try again.")
-            : error instanceof Error
-              ? error.message
-              : "Google sign-in failed. Please try again.",
+          getAuthErrorMessage(
+            error,
+            "Google sign-in failed. Please try again.",
+          ),
         );
       }
     } finally {
@@ -122,10 +127,16 @@ const RegisterPage = () => {
         },
         { withCredentials: true },
       );
+      await dispatch(fetchCurrentUser({ force: true })).unwrap();
       sessionStorage.removeItem("googleRegistrationIdToken");
       navigate("/");
     } catch (error) {
-      console.log(error);
+      setGoogleError(
+        getAuthErrorMessage(
+          error,
+          "Google registration could not be completed. Please try again.",
+        ),
+      );
     } finally {
       setDisabledRegisterButton(false);
     }

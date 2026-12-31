@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import com.cloudinary.Cloudinary;
 
 /**
- * Creates the Cloudinary client from configured credentials.
+ * Configuration class for cloudinary integration
  */
 @Configuration
 public class CloudinaryConfig {

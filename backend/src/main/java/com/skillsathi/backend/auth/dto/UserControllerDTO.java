@@ -1,7 +1,5 @@
 package com.skillsathi.backend.auth.dto;
 
-import java.time.LocalDateTime;
-
 import com.skillsathi.backend.auth.constants.MessageConstants;
 
 import jakarta.validation.constraints.Email;
@@ -18,8 +16,6 @@ public class UserControllerDTO {
      */
     @Data
     public static class RegisterRequestDTO {
-        private Integer id;
-
         @NotBlank(message = MessageConstants.CANNOT_BLANK)
         @Pattern(regexp = "^[a-zA-Z].{2,}$", message = MessageConstants.INVALID_USERNAME)
         private String userName;
@@ -27,8 +23,6 @@ public class UserControllerDTO {
         @NotBlank(message = MessageConstants.CANNOT_BLANK)
         @Email(message = MessageConstants.INVALID_EMAIL)
         private String emailId;
-
-        private Boolean isEmailVerified;
 
         @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[@$!%*?&#])[A-Za-z\\d@$!%*?&#]{8,}$", message = MessageConstants.INVALID_PASSWORD)
         @NotBlank(message = MessageConstants.CANNOT_BLANK)
@@ -41,15 +35,6 @@ public class UserControllerDTO {
         @NotBlank(message = MessageConstants.CANNOT_BLANK)
         @Size(min =3, message = MessageConstants.INVALID_NAME)
         private String lastName;
-
-        private String profileAvatar;
-
-        private LocalDateTime createdAt;
-
-        private LocalDateTime updatedAt;
-
-        @Size(max = 1000, message = MessageConstants.INVALID_PROFILE_DESCRIPTION)
-        private String description;
     }
 
     /** Registration response containing the public profile and status message. */

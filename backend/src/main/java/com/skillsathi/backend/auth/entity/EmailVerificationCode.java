@@ -38,4 +38,7 @@ public class EmailVerificationCode {
     @Column(name = "otp_hash", nullable = false)
     private String otpHash;
 
+    @Column(name = "is_otp_used", nullable = false)
+    private Boolean isUsed;
+
 }

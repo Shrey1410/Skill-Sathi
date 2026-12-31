@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 import org.hibernate.annotations.CreationTimestamp;
 import org.springframework.data.annotation.LastModifiedDate;
 
-import com.skillsathi.backend.auth.constants.EnumConstants.AuthProvider;
+import com.skillsathi.backend.auth.constants.EnumConstants.AuthMethod;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -30,12 +30,12 @@ public class UserAuthProvider {
     private Integer id;
 
     @OneToOne
-    @JoinColumn(name = "user_id")
+    @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
 
     @Column(name = "provider")
     @Enumerated(EnumType.STRING)
-    private AuthProvider provider;
+    private AuthMethod provider;
 
     @Column(name = "provider_id")
     private int providerId;

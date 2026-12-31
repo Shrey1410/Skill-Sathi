@@ -20,7 +20,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
-import com.skillsathi.backend.auth.exception.AuthException;
+import com.skillsathi.backend.auth.constants.Constants;
 import com.skillsathi.backend.skill.constants.MessageConstants;
 import com.skillsathi.backend.skill.dto.SkillControllerDTO.SkillDTO;
 import com.skillsathi.backend.skill.dto.SkillControllerDTO.SkillSetRequestDTO;
@@ -34,7 +34,6 @@ import com.skillsathi.backend.skill.dto.SkillControllerDTO.UserSkillWishRequestD
 import com.skillsathi.backend.skill.exception.SkillException;
 import com.skillsathi.backend.skill.dto.SkillControllerDTO.MoveWishToSkillCardRequestDTO;
 import com.skillsathi.backend.skill.service.SkillService;
-import com.skillsathi.backend.utility.service.JWTService;
 
 @RestController
 @RequestMapping("/api/v1/skill")
@@ -196,7 +195,7 @@ public class SkillController {
         if (jwt == null) {
             throw new BadCredentialsException("Authentication required.");
         }
-        Object claim = jwt.getClaim(JWTService.USER_ID);
+        Object claim = jwt.getClaim(Constants.USER_ID);
         if (claim instanceof Number userId) {
             return userId.intValue();
         }

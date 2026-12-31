@@ -37,13 +37,15 @@ Here we have not associated email_verification_code table with user_info because
 
 ### - ```user_auth_provider``` Table (What Authentication mechanism does user used to Login with Application.)
 
+Each row stores one method: EMAIL_PASSWORD (01) or GOOGLE (10). An account using both methods has one row for each method (combined value 11).
+
 ### Schema of Table:-
 
 ```
 1. id - PRIMARY KEY
 2. user_id - FOREIGN_KEY(Refrence to Primary Key in user_info table)
-3. provider - This will tell which login method is used in application. Enum(GOOGLE, EMAIL_PASSWORD)
-4. provider_id - Firebase UID
+3. provider - This will tell which login method is used in application. Enum(GOOGLE_PROVIDER, EMAIL_PASSWORD_PROVIDER)
+4. provider_id - Firebase UID-derived ID for Google; user ID for email/password
 5. updated_at - Last Time when new OTP is generated.
 6. created_at - Account Creation Time.
 ```

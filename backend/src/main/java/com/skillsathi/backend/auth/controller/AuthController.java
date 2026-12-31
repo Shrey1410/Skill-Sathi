@@ -4,6 +4,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.skillsathi.backend.auth.constants.Constants;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleLoginRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleRegistrationRequestDTO;
@@ -55,28 +56,30 @@ public class AuthController {
         this.userService = userService;
     }
 
-    public static final String ACCESS_TOKEN = "accessToken";
-    public static final String REFRESH_TOKEN = "refreshToken";
-
+    // Expiration Refresh 7 Days
     private static final Integer EXPIRATION_REFRESH = 7;
+
+    // Expiration Access 15 min
     private static final Integer EXPIRATION_ACCESS = 15;
 
     /**
-     * Authenticates the configured administrator using the configured
-     * passcode/magicKey.
-     * Both tokens are returned as secure, HTTP-only cookies; no token is exposed
-     * in the response body.
+     * For Admin Login Through Magic Key or Passcode Flow
+     * 
+     * @param adminLoginRequest
+     * @return
+     * @throws AuthException
      */
     @PostMapping("/admin/login")
     public ResponseEntity<String> adminUserLogin(@RequestBody @Valid AdminLoginRequest adminLoginRequest)
             throws AuthException {
+
         JWTTokenDTO tokens = userService.adminUserLogin(adminLoginRequest);
 
-        ResponseCookie accessTokenCookie = ResponseCookie.from(ACCESS_TOKEN, tokens.getAccessToken())
+        ResponseCookie accessTokenCookie = ResponseCookie.from(Constants.ACCESS_TOKEN, tokens.getAccessToken())
                 .httpOnly(true).secure(true).sameSite("Strict").path("/").maxAge(Duration.ofMinutes(EXPIRATION_ACCESS))
                 .build();
 
-        ResponseCookie refreshTokenCookie = ResponseCookie.from(REFRESH_TOKEN, tokens.getRefreshToken())
+        ResponseCookie refreshTokenCookie = ResponseCookie.from(Constants.REFRESH_TOKEN, tokens.getRefreshToken())
                 .httpOnly(true).secure(true).sameSite("Strict").path("/api/v1/auth/refresh")
                 .maxAge(Duration.ofDays(EXPIRATION_REFRESH)).build();
 
@@ -89,9 +92,9 @@ public class AuthController {
     /**
      * Registers a user and starts email verification without issuing tokens.
      * 
-     * @param requestDTO validated registration fields
-     * @return created user and verification message
-     * @throws AuthException if the username or email is already in use
+     * @param requestDTO
+     * @return
+     * @throws AuthException
      */
     @PostMapping("/register")
     public ResponseEntity<RegisterResponseDTO> registerUser(@RequestBody @Valid RegisterRequestDTO requestDTO)
@@ -170,10 +173,10 @@ public class AuthController {
      */
     private ResponseEntity<UserDTO> tokenResponse(JWTTokenDTO jwtTokenDTO) {
         ResponseCookie accessTokenCookie = ResponseCookie.from("accessToken", jwtTokenDTO.getAccessToken())
-                .httpOnly(true).secure(true).sameSite("Strict").path("/").maxAge(Duration.ofMinutes(15)).build();
+                .httpOnly(true).secure(true).sameSite("Strict").path("/").maxAge(Duration.ofMinutes(EXPIRATION_ACCESS)).build();
         ResponseCookie refreshTokenCookie = ResponseCookie.from("refreshToken", jwtTokenDTO.getRefreshToken())
                 .httpOnly(true).secure(true).sameSite("Strict").path("/api/v1/auth/refresh")
-                .maxAge(Duration.ofDays(7)).build();
+                .maxAge(Duration.ofDays(EXPIRATION_REFRESH)).build();
         HttpHeaders headers = new HttpHeaders();
         headers.add(HttpHeaders.SET_COOKIE, accessTokenCookie.toString());
         headers.add(HttpHeaders.SET_COOKIE, refreshTokenCookie.toString());
@@ -263,7 +266,8 @@ public class AuthController {
     }
 
     @PostMapping("/google")
-    public ResponseEntity<?> loginUsingGoogle(@RequestBody @Valid GoogleLoginRequestDTO googleLoginRequestBody) throws AuthException {
+    public ResponseEntity<?> loginUsingGoogle(@RequestBody @Valid GoogleLoginRequestDTO googleLoginRequestBody)
+            throws AuthException {
         GoogleLoginResponseDTO result = userService.googleLogin(googleLoginRequestBody);
         if (result.isRegistrationRequired()) {
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(result);

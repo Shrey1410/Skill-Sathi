@@ -11,7 +11,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Configures stateless cookie-based JWT authentication and public auth routes.
+ * Configuration class for Spring Security
  */
 @Configuration
 @EnableWebSecurity
@@ -31,17 +31,18 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder(12);
     }
 
-    /** Uses stateless sessions, the cookie JWT filter, and role protection for suggestion reviews. */
+    /**
+     * Uses Stateless sesssions, Custom CORS Configuration and JWT Authentication Filter Chain
+     */
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.cors(c -> c.configurationSource(customCorsConfiguration))
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/skill/suggestions/*/status")
-                        .hasRole("ADMIN")
-                        .requestMatchers(
+                .authorizeHttpRequests(auth -> auth.requestMatchers(
                         "/api/v1/auth/register",
                         "/api/v1/auth/login",
+                        "/api/v1/auth/admin/login",
                         "/api/v1/auth/google",
                         "/api/v1/auth/google/complete-registration",
                         "/api/v1/auth/verify-otp",

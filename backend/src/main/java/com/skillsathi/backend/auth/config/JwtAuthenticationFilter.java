@@ -10,7 +10,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.util.StringUtils;
 
 import org.springframework.stereotype.Component;
@@ -22,52 +21,51 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import com.skillsathi.backend.auth.controller.AuthController;
+import com.skillsathi.backend.auth.constants.Constants;
 
 /**
- * Authenticates requests using a valid access-token cookie.
+ * Custom JWT Authentication Filter Chain
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JWTService jwtService;
-    private final JwtDecoder jwtDecoder;
 
-    public JwtAuthenticationFilter(JWTService jwtService, JwtDecoder jwtDecoder) {
+    public JwtAuthenticationFilter(JWTService jwtService) {
         this.jwtService = jwtService;
-        this.jwtDecoder = jwtDecoder;
     }
 
-    /**
-     * Reads only the accessToken cookie, verifies its signature and access-token
-     * type, and maps the role claim to a Spring authority. Missing cookies are
-     * left unauthenticated for Spring Security to handle; invalid tokens clear
-     * the context and continue through the normal authorization rules.
-     */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
+        // Read Cookies from the request
         Cookie[] cookies = request.getCookies();
         String token = null;
 
         // Filtering access Token from the cookies
         if (cookies != null) {
             token = Arrays.stream(request.getCookies())
-                    .filter(cookie -> AuthController.ACCESS_TOKEN.equals(cookie.getName()))
+                    .filter(cookie -> Constants.ACCESS_TOKEN.equals(cookie.getName()))
                     .map((cookie) -> cookie.getValue())
                     .findFirst().orElse(null);
         }
 
+        // Verifying the token and Storing the JWT and Role in the Security Context
         if (StringUtils.hasText(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
-                Jwt jwt = jwtDecoder.decode(token);
+                Jwt jwt = jwtService.decode(token);
+
+                // Extract the claims from decoded JWT Token
                 Map<String, Object> claims = jwtService.decodeToken(token);
-                if (JWTService.TokenType.ACCESS_TOKEN.name().equals(claims.get(JWTService.TOKEN_TYPE))) {
-                    Object roleClaim = claims.get(JWTService.ROLE);
+
+                if (JWTService.TokenType.ACCESS_TOKEN.name().equals(claims.get(Constants.TOKEN_TYPE))) {
+                    Object roleClaim = claims.get(Constants.ROLE);
+
                     List<SimpleGrantedAuthority> authorities = "ADMIN".equals(roleClaim)
                             ? List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
                             : List.of(new SimpleGrantedAuthority("ROLE_USER"));
+
                     JwtAuthenticationToken jwtAuthenticationToken = new JwtAuthenticationToken(jwt, authorities);
                     SecurityContextHolder.getContext().setAuthentication(jwtAuthenticationToken);
                 }
@@ -75,6 +73,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.clearContext();
             }
         }
+        
         filterChain.doFilter(request, response);
     }
 }

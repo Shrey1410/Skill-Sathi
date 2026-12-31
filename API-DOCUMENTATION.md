@@ -222,12 +222,12 @@ No request body.
 
 **Database effects:** none. This endpoint clears cookies; it does not revoke a copied JWT server-side.
 
-### `PUT /api/v1/auth/update-profile`
+### `PUT /api/v1/auth/user-profile`
 
 - **Authentication:** Required; valid `accessToken` cookie.
 - **Content-Type:** `multipart/form-data`
 - **Parts:**
-  - `profile` (required): JSON object deserialized as `UpdateProfileRequestDTO`; accepted fields are only `firstName`, `lastName`, and `description`. `firstName` and `lastName` are required and must be 3–100 characters; `description` is optional and at most 1000 characters. Unknown properties such as `id`, `emailId`, and `isEmailVerified` are not part of the request DTO and are ignored by the current Jackson configuration.
+  - `profile` (required): JSON object deserialized as `UpdateProfileRequestDTO`; accepted fields are only `firstName`, `lastName`, and `description`. `firstName` and `lastName` are required and must be at least 3 characters; `description` is optional and at most 1000 characters. Unknown properties such as `id`, `emailId`, and `isEmailVerified` are not part of the request DTO and are ignored by the current Jackson configuration.
   - `profileImage` (optional): image file. Allowed extensions: jpg, jpeg, png; max size 1 MiB; content must decode as an image.
 
 Example `profile` part:

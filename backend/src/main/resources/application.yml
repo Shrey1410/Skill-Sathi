@@ -39,3 +39,5 @@ app:
     magicKey: ${MAGIC_KEY}
     userName: ${ADMIN_USERNAME}
     userEmail: ${ADMIN_EMAIL}
+  frontend:
+    url: ${FRONTEND_URL}

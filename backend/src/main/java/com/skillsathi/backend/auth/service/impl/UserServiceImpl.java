@@ -28,7 +28,8 @@ import com.google.firebase.auth.FirebaseToken;
 
 import com.cloudinary.Cloudinary;
 import com.skillsathi.backend.auth.constants.EnumConstants.UserRole;
-import com.skillsathi.backend.auth.constants.EnumConstants.AuthProvider;
+import com.skillsathi.backend.auth.constants.Constants;
+import com.skillsathi.backend.auth.constants.EnumConstants.AuthMethod;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleLoginRequestDTO;
 import com.skillsathi.backend.auth.dto.UserControllerDTO.GoogleRegistrationRequestDTO;
@@ -53,7 +54,7 @@ import com.skillsathi.backend.auth.service.UserService;
 import com.skillsathi.backend.utility.service.OTPService;
 
 @Service
-@Transactional
+@Transactional(rollbackFor = Exception.class, noRollbackFor = AuthException.class)
 public class UserServiceImpl implements UserService {
 
     @Value("${app.admin.magicKey}")
@@ -104,12 +105,11 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * Registers an account after checking required identifiers and username/email
-     * uniqueness. The password is stored only as a hash, email verification starts
-     * immediately, and the returned response contains no authentication tokens.
+     * Handles the user registration Logic
      */
     public RegisterResponseDTO registerUser(RegisterRequestDTO registerRequestDTO) throws AuthException {
         try {
+            // Validate the userName and emailId
             String userName = registerRequestDTO.getUserName();
             String emailId = registerRequestDTO.getEmailId();
 
@@ -121,6 +121,7 @@ public class UserServiceImpl implements UserService {
                 throw new AuthException("Email address is required.");
             }
 
+            // Validates the uniqueness of the emaiId and the username
             Optional<User> userOptional = userRepository.findByUserName(userName);
             if (userOptional.isPresent()) {
                 throw new AuthException("Username already exists.");
@@ -130,41 +131,57 @@ public class UserServiceImpl implements UserService {
                 throw new AuthException("EmailId already exists.");
             }
 
+            // Create the user Entity and Save it in Database
             User user = modelMapper.map(registerRequestDTO, User.class);
             user.setPasswordHash(passwordEncoder.encode(registerRequestDTO.getPassword()));
             user.setIsEmailVerified(false);
             user = userRepository.save(user);
+
+            // Creates an auth provider entity corresponding to user
+            UserAuthProvider authProvider = new UserAuthProvider();
+            authProvider.setUser(user);
+            authProvider.setProvider(AuthMethod.EMAIL_PASSWORD);
+            authProvider.setProviderId(user.getId());
+            userAuthProviderRepository.save(authProvider);
+
+            // Handle OTP Generation and Sending Logic
             String message = generateOTPAndSend(user.getEmailId());
             UserDTO userDTO = modelMapper.map(user, UserDTO.class);
             RegisterResponseDTO response = new RegisterResponseDTO();
             response.setMessage(message);
             response.setUserDTO(userDTO);
             return response;
-
+        } catch (AuthException e) {
+            throw e;
         } catch (Exception e) {
-            throw new AuthException(e.getMessage());
+            throw new IllegalStateException("Unable to register user.", e);
         }
     }
 
     /**
-     * Generates a fresh five-minute OTP, stores only its password-encoder hash,
-     * resets its attempt counter, and emails the plaintext code. A new record
-     * replaces the account's current code through the repository's email key.
+     * Handles OTP Generation Logic
      */
     public String generateOTPAndSend(String email) throws AuthException {
         try {
+            // Validate EmailId
+            if (email.isBlank()) {
+                throw new AuthException("Invalid EmailId");
+            }
+
             User user = userRepository.findByEmailId(email).orElseThrow(() -> new AuthException("Invalid User."));
             String otp = otpService.generateOTP();
 
             Optional<EmailVerificationCode> emailVerificationCodeOptional = emailVerificationCodeRepository
                     .findByEmailId(email);
 
+            // Generates the OTP for emailVerification and send on emailId
             if (emailVerificationCodeOptional.isEmpty()) {
                 EmailVerificationCode emailVerificationCode = new EmailVerificationCode();
                 emailVerificationCode.setEmailId(user.getEmailId());
                 emailVerificationCode.setOtpHash(passwordEncoder.encode(otp));
                 emailVerificationCode.setExpiresAt(LocalDateTime.now().plusMinutes(5));
                 emailVerificationCode.setNoOfAttempts(0);
+                emailVerificationCode.setIsUsed(false);
                 emailVerificationCodeRepository.save(emailVerificationCode);
                 emailService.sendEmail(user.getEmailId(), "OTP for Email Verification", otp);
             } else {
@@ -172,22 +189,24 @@ public class UserServiceImpl implements UserService {
                 emailVerificationCode.setOtpHash(passwordEncoder.encode(otp));
                 emailVerificationCode.setExpiresAt(LocalDateTime.now().plusMinutes(5));
                 emailVerificationCode.setNoOfAttempts(0);
+                emailVerificationCode.setIsUsed(false);
                 emailVerificationCodeRepository.save(emailVerificationCode);
                 emailService.sendEmail(user.getEmailId(), "OTP for Email Verification", otp);
             }
             return "OTP Generated and Sent on Email ID.";
+        } catch (AuthException e) {
+            throw e;
         } catch (Exception e) {
-            throw new AuthException(e.getMessage());
+            throw new IllegalStateException("Unable to generate verification code.", e);
         }
     }
 
     /**
-     * Checks that the email and OTP are present, a code exists and is unexpired,
-     * and fewer than three attempts have been used. Attempts are incremented
-     * before comparing the hash, so incorrect codes count toward the limit.
+     * Handles OTP verification Logic for an emailId
      */
     public Boolean validateOTP(OTPRequestDTO otpRequestDTO) throws AuthException {
         try {
+            // Validate emailId and OTP
             String emailId = otpRequestDTO.getEmail();
             String otp = otpRequestDTO.getOtp();
 
@@ -202,6 +221,10 @@ public class UserServiceImpl implements UserService {
             EmailVerificationCode emailVerificationCode = emailVerificationCodeRepository.findByEmailId(emailId)
                     .orElseThrow(() -> new AuthException("Invalid EmailId."));
 
+            if (emailVerificationCode.getIsUsed()) {
+                throw new AuthException("Invalid OTP.");
+            }
+
             if (emailVerificationCode.getNoOfAttempts() >= 3) {
                 throw new AuthException("Maximum OTP verification attempts exceeded.");
             }
@@ -210,33 +233,36 @@ public class UserServiceImpl implements UserService {
                 throw new AuthException("OTP has expired.");
             }
 
-            emailVerificationCode.setNoOfAttempts(emailVerificationCode.getNoOfAttempts() + 1);
-            emailVerificationCodeRepository.save(emailVerificationCode);
-
+            // Update the No of Attempts and isUsed State of OTP
             Boolean result = passwordEncoder.matches(otp, emailVerificationCode.getOtpHash());
+            emailVerificationCode.setNoOfAttempts(emailVerificationCode.getNoOfAttempts() + 1);
+            if(result) emailVerificationCode.setIsUsed(true);
+            emailVerificationCodeRepository.save(emailVerificationCode);
 
             if (!result) {
                 throw new AuthException("Incorrect OTP.");
             }
 
+            // Set Email Verified if OTP Matches
             User user = userRepository.findByEmailId(emailId)
                     .orElseThrow(() -> new AuthException("User Does not exits."));
             user.setIsEmailVerified(true);
             userRepository.save(user);
 
             return true;
+        } catch (AuthException e) {
+            throw e;
         } catch (Exception e) {
-            throw new AuthException(e.getMessage());
+            throw new IllegalStateException("Unable to validate verification code.", e);
         }
     }
 
     /**
-     * (non-Javadoc)
-     * 
-     * @see com.skillsathi.backend.auth.service.UserService#loginUser(com.skillsathi.backend.auth.dto.UserControllerDTO.LoginRequestDTO)
+     * Handles User Login through Email/Password Flow
      */
     public JWTTokenDTO loginUser(LoginRequestDTO requestDTO) throws AuthException {
         try {
+            // Validate UserName or Email
             String userNameOrEmail = requestDTO.getUserNameOrEmailId();
             User user = null;
             if (isEmail(userNameOrEmail)) {
@@ -247,11 +273,14 @@ public class UserServiceImpl implements UserService {
                         .orElseThrow(() -> new AuthException("Username does not exists."));
             }
 
+            // Validate Password
             Boolean result = passwordEncoder.matches(requestDTO.getPassword(), user.getPasswordHash());
 
             if (!result) {
                 throw new AuthException("Incorrect user Password!");
             }
+
+            ensureEmailPasswordProvider(user);
 
             UserDTO userDTO = modelMapper.map(user, UserDTO.class);
             JWTTokenDTO jwtTokenDTO = new JWTTokenDTO();
@@ -272,12 +301,16 @@ public class UserServiceImpl implements UserService {
             jwtTokenDTO.setAccessToken(accessToken);
             jwtTokenDTO.setRefreshToken(refreshToken);
             return jwtTokenDTO;
+        } catch (AuthException e) {
+            throw e;
         } catch (Exception e) {
-            throw new AuthException(e.getMessage());
+            throw new IllegalStateException("Unable to log in.", e);
         }
     }
 
-    /** Finds a user by ID and maps the entity to the public profile DTO. */
+    /** 
+     * Finds a user by ID and maps the entity to the public profile DTO. 
+     */
     public UserDTO getUserProfile(Integer userId) throws AuthException {
         try {
             User user = userRepository.findById(userId).orElseThrow(() -> new AuthException("Invalid UserId"));
@@ -285,29 +318,37 @@ public class UserServiceImpl implements UserService {
             UserDTO userDTO = modelMapper.map(user, UserDTO.class);
 
             return userDTO;
+        } catch (AuthException e) {
+            throw e;
         } catch (Exception e) {
-            throw new AuthException(e.getMessage());
+            throw new IllegalStateException("Unable to load user profile.", e);
         }
     }
 
-    @Override
+    /** 
+     * Refresh Access Token using Refresh Token
+     */
     public JWTTokenDTO refreshTokens(String refreshToken) throws AuthException {
         try {
+            // Validates the Refresh Token
             if (refreshToken == null || refreshToken.isBlank()) {
                 throw new AuthException("Refresh token is required.");
             }
             JWTTokenDTO tokens = new JWTTokenDTO();
             Map<String, Object> claims = jwtService.decodeRefreshToken(refreshToken);
-            Integer userId = ((Number) claims.get(JWTService.USER_ID)).intValue();
-            String role = (String) claims.get(JWTService.ROLE);
+            Integer userId = ((Number) claims.get(Constants.USER_ID)).intValue();
+            String role = (String) claims.get(Constants.ROLE);
+
             // User refreshes re-check account existence and verification; admin
             // refreshes use the currently configured administrator identity.
             if (UserRole.USER.toString().equals(role)) {
                 User user = userRepository.findById(userId)
                         .orElseThrow(() -> new AuthException("Invalid user."));
+
                 if (!Boolean.TRUE.equals(user.getIsEmailVerified())) {
                     throw new AuthException("Email must be verified before login.");
                 }
+
                 tokens.setUserDTO(modelMapper.map(user, UserDTO.class));
                 tokens.setAccessToken(
                         jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), UserRole.USER,
@@ -316,25 +357,32 @@ public class UserServiceImpl implements UserService {
                         jwtService.generateToken(user.getId(), user.getUserName(), user.getEmailId(), UserRole.USER,
                                 JWTService.TokenType.REFRESH_TOKEN));
             } else {
-                tokens.setAccessToken(jwtService.generateToken(null, adminUserName, adminUserEmail, UserRole.ADMIN,
+                tokens.setAccessToken(jwtService.generateToken(1, adminUserName, adminUserEmail, UserRole.ADMIN,
                         JWTService.TokenType.ACCESS_TOKEN));
-                tokens.setRefreshToken(jwtService.generateToken(null, adminUserName, adminUserEmail, UserRole.ADMIN,
+                tokens.setRefreshToken(jwtService.generateToken(1, adminUserName, adminUserEmail, UserRole.ADMIN,
                         JWTService.TokenType.REFRESH_TOKEN));
             }
             return tokens;
+        } catch (AuthException ex) {
+            throw ex;
         } catch (Exception ex) {
-            throw new AuthException(ex.getMessage());
+            throw new IllegalStateException("Unable to refresh tokens.", ex);
         }
     }
 
     /**
      * Resets a password by username or email after verifying the stored OTP hash
-     * and expiry. On success the password is re-hashed and the OTP is deleted;
-     * incorrect attempts do not consume the email-verification attempt counter.
+     * expiry, use state, and attempt limit. Failed OTP checks consume an attempt;
+     * on success the password is re-hashed and the OTP is deleted.
      */
     public void updateUserPassword(String otp, String userNameOrEmail, String newPassword) throws AuthException {
         try {
-            User user = null;
+            if (otp == null || otp.isBlank() || userNameOrEmail == null || userNameOrEmail.isBlank()
+                    || newPassword == null || newPassword.isBlank()) {
+                throw new AuthException("OTP, account identifier, and new password are required.");
+            }
+
+            User user;
             if (isEmail(userNameOrEmail)) {
                 user = userRepository.findByEmailId(userNameOrEmail)
                         .orElseThrow(() -> new AuthException("EmailId does not exists."));
@@ -346,11 +394,22 @@ public class UserServiceImpl implements UserService {
                     .findByEmailId(user.getEmailId())
                     .orElseThrow(() -> new AuthException("OTP not found!"));
 
-            if (emailVerificationCode.getExpiresAt().isBefore(LocalDateTime.now())) {
+            if (emailVerificationCode.getIsUsed() == null || emailVerificationCode.getIsUsed()) {
+                throw new AuthException("OTP is invalid.");
+            }
+            if (emailVerificationCode.getNoOfAttempts() == null || emailVerificationCode.getNoOfAttempts() >= 3) {
+                throw new AuthException("Maximum OTP verification attempts exceeded.");
+            }
+            if (emailVerificationCode.getExpiresAt() == null
+                    || !emailVerificationCode.getExpiresAt().isAfter(LocalDateTime.now())) {
                 throw new AuthException("OTP Expired.");
             }
 
-            if (!passwordEncoder.matches(otp, emailVerificationCode.getOtpHash())) {
+            boolean matches = emailVerificationCode.getOtpHash() != null
+                    && passwordEncoder.matches(otp, emailVerificationCode.getOtpHash());
+            emailVerificationCode.setNoOfAttempts(emailVerificationCode.getNoOfAttempts() + 1);
+            if (!matches) {
+                emailVerificationCodeRepository.save(emailVerificationCode);
                 throw new AuthException("Incorrect OTP Found!");
             }
 
@@ -358,8 +417,10 @@ public class UserServiceImpl implements UserService {
 
             userRepository.save(user);
             emailVerificationCodeRepository.delete(emailVerificationCode);
+        } catch (AuthException e) {
+            throw e;
         } catch (Exception e) {
-            throw new AuthException(e.getMessage());
+            throw new IllegalStateException("Unable to update password.", e);
         }
     }
 
@@ -414,7 +475,9 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-    /** Distinguishes the supported email-shaped login identifier from usernames. */
+    /** 
+     * Distinguishes the supported email-shaped login identifier from usernames. 
+     */
     private boolean isEmail(String email) {
         if (email == null || email.isBlank()) {
             return false;
@@ -473,26 +536,26 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * (non-Javadoc)
-     * TODO: Comment to be added
-     * 
-     * @see com.skillsathi.backend.auth.service.UserService#adminUserLogin(com.skillsathi.backend.auth.dto.UserControllerDTO.AdminLoginRequest)
+     * Handles the Admin Authentication Flow.
      */
-    @Override
     public JWTTokenDTO adminUserLogin(AdminLoginRequest adminLoginRequest) throws AuthException {
         try {
+            // Validates the passcode or magicKey
             if (adminLoginRequest == null || adminLoginRequest.getPasscode() == null
                     || !adminMagicKey.equals(adminLoginRequest.getPasscode())) {
                 throw new AuthException("Incorrect Magic Code.");
             }
+            // Generate the AccessToken, RefreshToken and Return it.
             JWTTokenDTO tokens = new JWTTokenDTO();
-            tokens.setAccessToken(jwtService.generateToken(123, adminUserName, adminUserEmail, UserRole.ADMIN,
+            tokens.setAccessToken(jwtService.generateToken(1, adminUserName, adminUserEmail, UserRole.ADMIN,
                     JWTService.TokenType.ACCESS_TOKEN));
-            tokens.setRefreshToken(jwtService.generateToken(123, adminUserName, adminUserEmail, UserRole.ADMIN,
+            tokens.setRefreshToken(jwtService.generateToken(1, adminUserName, adminUserEmail, UserRole.ADMIN,
                     JWTService.TokenType.REFRESH_TOKEN));
             return tokens;
+        } catch (AuthException e) {
+            throw e;
         } catch (Exception e) {
-            throw new AuthException(e.getMessage());
+            throw new IllegalStateException("Unable to authenticate administrator.", e);
         }
     }
 
@@ -509,6 +572,8 @@ public class UserServiceImpl implements UserService {
                 return response;
             }
             ensureGoogleProvider(user, firebaseToken.getUid());
+            user.setIsEmailVerified(true);
+            userRepository.save(user);
             response.setRegistrationRequired(false);
             response.setUserDTO(modelMapper.map(user, UserDTO.class));
             response.setTokens(issueUserTokens(user));
@@ -517,11 +582,10 @@ public class UserServiceImpl implements UserService {
             throw e;
         } catch (Exception e) {
             logger.warn("Firebase Google login failed", e);
-            throw new AuthException("Invalid or unverifiable Firebase ID token.");
+            throw new IllegalStateException("Unable to complete Google login.", e);
         }
     }
 
-    @Override
     public JWTTokenDTO completeGoogleRegistration(GoogleRegistrationRequestDTO requestDTO) throws AuthException {
         try {
             if (requestDTO == null || requestDTO.getIdToken().isBlank()) {
@@ -550,7 +614,7 @@ public class UserServiceImpl implements UserService {
             throw e;
         } catch (Exception e) {
             logger.warn("Firebase Google registration completion failed", e);
-            throw new AuthException("Unable to complete Google registration.");
+            throw new IllegalStateException("Unable to complete Google registration.", e);
         }
     }
 
@@ -572,11 +636,44 @@ public class UserServiceImpl implements UserService {
     }
 
     private void ensureGoogleProvider(User user, String firebaseUid) {
-        if (userAuthProviderRepository.findByUserIdAndProvider(user.getId(), AuthProvider.GOOGLE_PROVIDER).isEmpty()) {
+        Optional<UserAuthProvider> existingProvider = userAuthProviderRepository.findByUserId(user.getId());
+        if (existingProvider.isPresent()) {
+            UserAuthProvider provider = existingProvider.get();
+            int providerId = firebaseUid.hashCode() & Integer.MAX_VALUE;
+            if (provider.getProvider() == AuthMethod.GOOGLE || provider.getProvider() == AuthMethod.BOTH) {
+                if (provider.getProviderId() != providerId) {
+                    throw new IllegalStateException("Google account is already linked to a different provider ID.");
+                }
+            } else {
+                provider.setProvider(AuthMethod.BOTH);
+                provider.setProviderId(providerId);
+                userAuthProviderRepository.save(provider);
+            }
+            if (provider.getProviderId() != providerId) {
+                throw new IllegalStateException("Google account is already linked to a different provider ID.");
+            }
+        } else {
             UserAuthProvider provider = new UserAuthProvider();
             provider.setUser(user);
-            provider.setProvider(AuthProvider.GOOGLE_PROVIDER);
+            provider.setProvider(AuthMethod.GOOGLE);
             provider.setProviderId(firebaseUid.hashCode() & Integer.MAX_VALUE);
+            userAuthProviderRepository.save(provider);
+        }
+    }
+
+    private void ensureEmailPasswordProvider(User user) {
+        Optional<UserAuthProvider> existingProvider = userAuthProviderRepository.findByUserId(user.getId());
+        if (existingProvider.isPresent()) {
+            UserAuthProvider provider = existingProvider.get();
+            if (provider.getProvider() == AuthMethod.GOOGLE) {
+                provider.setProvider(AuthMethod.BOTH);
+                userAuthProviderRepository.save(provider);
+            }
+        } else {
+            UserAuthProvider provider = new UserAuthProvider();
+            provider.setUser(user);
+            provider.setProvider(AuthMethod.EMAIL_PASSWORD);
+            provider.setProviderId(user.getId());
             userAuthProviderRepository.save(provider);
         }
     }
@@ -593,7 +690,7 @@ public class UserServiceImpl implements UserService {
                             JWTService.TokenType.REFRESH_TOKEN));
             return tokens;
         } catch (Exception e) {
-            throw new AuthException(e.getMessage());
+            throw new IllegalStateException("Unable to issue tokens.", e);
         }
     }
 

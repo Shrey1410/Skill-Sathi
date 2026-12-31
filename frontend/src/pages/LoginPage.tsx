@@ -9,6 +9,11 @@ import { signInWithGoogle } from "../lib/firebase";
 import BrandingSideBar from "../components/BrandingSideBar";
 import { GOOGLE_REGISTRATION_ID_TOKEN } from "../constants/constants";
 import OtpInput from "../components/OtpInput";
+import {
+  fetchCurrentUser,
+  getAuthErrorMessage,
+} from "../store/authSlice";
+import { useAppDispatch } from "../store/hooks";
 
 const passwordPattern =
   "^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[@$!%*?&#])[A-Za-z\\d@$!%*?&#]{8,}$";
@@ -26,6 +31,7 @@ interface RecoveryFormState {
 
 const LoginPage = () => {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
 
   // Email and Password Login Form
   const [formState, setFormState] = useState<LoginFormState>({
@@ -65,38 +71,36 @@ const LoginPage = () => {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState("");
 
-  const handleOnSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
+  const handleOnSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setVerificationError("");
-    axios
-      .post("http://localhost:8081/api/v1/auth/login", formState, {
+    try {
+      await axios.post("http://localhost:8081/api/v1/auth/login", formState, {
         withCredentials: true,
-      })
-      .then((response) => {
-        console.log(response);
-        navigate("/");
-      })
-      .catch((error) => {
-        if (axios.isAxiosError(error) && error.response?.status === 403) {
-          const email =
-            error.response.data?.emailId ??
-            (formState.userNameOrEmailId.includes("@")
-              ? formState.userNameOrEmailId
-              : "");
-          if (email) {
-            setVerificationEmail(email);
-            setVerificationOtp(Array.from({ length: 6 }, () => ""));
-            setIsEmailVerification(true);
-            return;
-          }
-        }
-        setVerificationError(
-          axios.isAxiosError(error)
-            ? (error.response?.data?.errorMessage ??
-              "Login failed. Please check your credentials.")
-            : "Login failed. Please check your credentials.",
-        );
       });
+      await dispatch(fetchCurrentUser({ force: true })).unwrap();
+      navigate("/");
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 403) {
+        const email =
+          error.response.data?.emailId ??
+          (formState.userNameOrEmailId.includes("@")
+            ? formState.userNameOrEmailId
+            : "");
+        if (email) {
+          setVerificationEmail(email);
+          setVerificationOtp(Array.from({ length: 6 }, () => ""));
+          setIsEmailVerification(true);
+          return;
+        }
+      }
+      setVerificationError(
+        getAuthErrorMessage(
+          error,
+          "Login failed. Please check your credentials.",
+        ),
+      );
+    }
   };
 
   const handleResendVerificationOtp = async () => {
@@ -141,13 +145,11 @@ const LoginPage = () => {
         formState,
         { withCredentials: true },
       );
+      await dispatch(fetchCurrentUser({ force: true })).unwrap();
       navigate("/");
     } catch (error) {
       setVerificationError(
-        axios.isAxiosError(error)
-          ? (error.response?.data?.errorMessage ??
-            "Verification failed. Please try again.")
-          : "Verification failed. Please try again.",
+        getAuthErrorMessage(error, "Verification failed. Please try again."),
       );
     } finally {
       setVerificationBusy(false);
@@ -197,10 +199,13 @@ const LoginPage = () => {
         sessionStorage.setItem(GOOGLE_REGISTRATION_ID_TOKEN, firebaseIdToken);
         navigate("/register");
       } else {
+        await dispatch(fetchCurrentUser({ force: true })).unwrap();
         navigate("/");
       }
     } catch (error) {
-      console.log(error);
+      setGoogleError(
+        getAuthErrorMessage(error, "Google sign-in failed. Please try again."),
+      );
     } finally {
       setGoogleBusy(false);
     }
@@ -539,6 +544,15 @@ const LoginPage = () => {
                     className="font-semibold text-black underline decoration-black/25 underline-offset-4"
                   >
                     Create an account
+                  </Link>
+                </p>
+                <p className="mt-4 text-center text-sm text-black/50">
+                  Administrator?{" "}
+                  <Link
+                    to="/admin/login"
+                    className="font-semibold text-black underline decoration-black/25 underline-offset-4"
+                  >
+                    Admin login
                   </Link>
                 </p>
               </>

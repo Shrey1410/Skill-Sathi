@@ -1,9 +1,7 @@
 package com.skillsathi.backend.auth.config;
 
-import java.io.IOException;
 import java.io.FileInputStream;
-import java.io.InputStream;
-import java.util.List;
+import java.io.IOException;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -14,29 +12,27 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 
 /**
- * FirebaseConfig
+ * Configuration class for firebase integration
  */
 @Configuration
 public class FirebaseConfig {
 
-    @Value("${app.firebase.service-account-key:serviceAccountKey.json}") 
+    @Value("${app.firebase.service-account-key}")
     private String serviceAccountKeyPath;
 
-    @Value("${app.firebase.project-id:}") 
+    @Value("${app.firebase.project-id}")
     private String projectId;
 
     @Bean
     FirebaseApp firebaseApp() throws IOException {
-        GoogleCredentials credentials;
-        try (InputStream serviceAccount = new FileInputStream(serviceAccountKeyPath)) {
-            credentials = GoogleCredentials.fromStream(serviceAccount);
-        }
+
+        FileInputStream serviceAccount = new FileInputStream(serviceAccountKeyPath);
 
         FirebaseOptions options = FirebaseOptions.builder()
-                .setCredentials(credentials)
+                .setCredentials(GoogleCredentials.fromStream(serviceAccount))
                 .setProjectId(projectId)
                 .build();
-        List<FirebaseApp> apps = FirebaseApp.getApps();
-        return apps.isEmpty() ? FirebaseApp.initializeApp(options) : apps.get(0);
+
+        return FirebaseApp.initializeApp(options);
     }
 }

@@ -2,6 +2,7 @@ package com.skillsathi.backend.utility.service;
 
 import org.springframework.stereotype.Service;
 
+import com.skillsathi.backend.auth.constants.Constants;
 import com.skillsathi.backend.auth.constants.EnumConstants.UserRole;
 
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -27,12 +28,6 @@ public class JWTService {
     public static enum TokenType {
         ACCESS_TOKEN, REFRESH_TOKEN
     }
-
-    public static String TOKEN_TYPE = "tokenType";
-    public static String USER_ID = "userId";
-    public static String USER_NAME = "username";
-    public static String EMAIL = "email";
-    public static String ROLE = "role";
 
     // Access tokens expire after 15 minutes.
     private final Long accessExpirationTime = 900000L;
@@ -65,11 +60,11 @@ public class JWTService {
             JwtClaimsSet jwtClaimsSet = JwtClaimsSet.builder()
                     .issuedAt(Instant.now())
                     .expiresAt(Instant.now().plusMillis(expirationTime))
-                    .claim(TOKEN_TYPE, tokenType.name())
-                    .claim(USER_ID, userId)
-                    .claim(USER_NAME, username)
-                    .claim(EMAIL, email)
-                    .claim(ROLE, role.toString())
+                    .claim(Constants.TOKEN_TYPE, tokenType.name())
+                    .claim(Constants.USER_ID, userId)
+                    .claim(Constants.USER_NAME, username)
+                    .claim(Constants.EMAIL, email)
+                    .claim(Constants.ROLE, role.toString())
                     .build();
             JwsHeader jwsHeader = JwsHeader.with(SignatureAlgorithm.RS256).build();
             JwtEncoderParameters jwtEncoderParameters = JwtEncoderParameters.from(jwsHeader, jwtClaimsSet);
@@ -81,10 +76,14 @@ public class JWTService {
         }
     }
 
+    public Jwt decode(String token) throws Exception {
+        return jwtDecoder.decode(token);
+    }
+
     /** Decodes a JWT and returns its claims after signature and expiry checks. */
     public Map<String, Object> decodeToken(String token) throws Exception {
         try {
-            Jwt jwt = jwtDecoder.decode(token);
+            Jwt jwt = decode(token);
             return jwt.getClaims();
         } catch (Exception e) {
             throw new Exception("Error in decoding JWT Token: " + e.getMessage());
@@ -95,7 +94,7 @@ public class JWTService {
     public Map<String, Object> decodeRefreshToken(String token) throws Exception {
         try {
             Map<String, Object> claims = decodeToken(token);
-            if (!TokenType.REFRESH_TOKEN.name().equals(claims.get(TOKEN_TYPE))) {
+            if (!TokenType.REFRESH_TOKEN.name().equals(claims.get(Constants.TOKEN_TYPE))) {
                 throw new JwtException("Refresh token required.");
             }
             return claims;
