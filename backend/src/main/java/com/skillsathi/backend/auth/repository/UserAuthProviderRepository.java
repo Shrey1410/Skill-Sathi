@@ -8,7 +8,7 @@ import java.util.Optional;
 
 public interface UserAuthProviderRepository extends JpaRepository<UserAuthProvider, Integer> {
 
-    Optional<UserAuthProvider> findByProviderAndProviderId(AuthMethod provider, int providerId);
+    Optional<UserAuthProvider> findByProviderAndProviderId(AuthMethod provider, String providerId);
 
     Optional<UserAuthProvider> findByUserId(Integer userId);
 

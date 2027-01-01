@@ -38,7 +38,7 @@ public class UserAuthProvider {
     private AuthMethod provider;
 
     @Column(name = "provider_id")
-    private int providerId;
+    private String providerId;
 
     @Column(name = "updated_at")
     @LastModifiedDate

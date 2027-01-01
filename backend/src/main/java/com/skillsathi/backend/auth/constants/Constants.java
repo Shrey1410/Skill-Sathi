@@ -1,7 +1,7 @@
 package com.skillsathi.backend.auth.constants;
 
 /**
- * All the Constants Variables should be defined here
+ * All the Constant Variables should be defined here
  */
 public class Constants {
 

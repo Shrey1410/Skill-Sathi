@@ -141,7 +141,6 @@ public class UserServiceImpl implements UserService {
             UserAuthProvider authProvider = new UserAuthProvider();
             authProvider.setUser(user);
             authProvider.setProvider(AuthMethod.EMAIL_PASSWORD);
-            authProvider.setProviderId(user.getId());
             userAuthProviderRepository.save(authProvider);
 
             // Handle OTP Generation and Sending Logic
@@ -639,9 +638,9 @@ public class UserServiceImpl implements UserService {
         Optional<UserAuthProvider> existingProvider = userAuthProviderRepository.findByUserId(user.getId());
         if (existingProvider.isPresent()) {
             UserAuthProvider provider = existingProvider.get();
-            int providerId = firebaseUid.hashCode() & Integer.MAX_VALUE;
+            String providerId = firebaseUid;
             if (provider.getProvider() == AuthMethod.GOOGLE || provider.getProvider() == AuthMethod.BOTH) {
-                if (provider.getProviderId() != providerId) {
+                if (!providerId.equals(provider.getProviderId())) {
                     throw new IllegalStateException("Google account is already linked to a different provider ID.");
                 }
             } else {
@@ -649,14 +648,14 @@ public class UserServiceImpl implements UserService {
                 provider.setProviderId(providerId);
                 userAuthProviderRepository.save(provider);
             }
-            if (provider.getProviderId() != providerId) {
+            if (!providerId.equals(provider.getProviderId())) {
                 throw new IllegalStateException("Google account is already linked to a different provider ID.");
             }
         } else {
             UserAuthProvider provider = new UserAuthProvider();
             provider.setUser(user);
             provider.setProvider(AuthMethod.GOOGLE);
-            provider.setProviderId(firebaseUid.hashCode() & Integer.MAX_VALUE);
+            provider.setProviderId(firebaseUid);
             userAuthProviderRepository.save(provider);
         }
     }
@@ -673,7 +672,6 @@ public class UserServiceImpl implements UserService {
             UserAuthProvider provider = new UserAuthProvider();
             provider.setUser(user);
             provider.setProvider(AuthMethod.EMAIL_PASSWORD);
-            provider.setProviderId(user.getId());
             userAuthProviderRepository.save(provider);
         }
     }

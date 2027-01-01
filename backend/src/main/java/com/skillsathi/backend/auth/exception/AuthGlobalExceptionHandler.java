@@ -14,12 +14,8 @@ import org.slf4j.LoggerFactory;
 
 import jakarta.validation.ConstraintViolationException;
 
-/**
- * TO-DO: Make this Exception Handler specific to this Package only 
- * com.skillsathi.backend.auth package only.
- * AuthGlobalExceptionHandler
- */
-@RestControllerAdvice
+/** Handles exceptions raised by controllers in the auth package. */
+@RestControllerAdvice(basePackages = "com.skillsathi.backend.auth")
 public class AuthGlobalExceptionHandler {
 
     private static final Logger logger = LoggerFactory.getLogger(AuthGlobalExceptionHandler.class);
